@@ -1,0 +1,19 @@
+name: Kumepo
+options:
+  bundleIdPrefix: app.kumepo
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  KumepoApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/KumepoApp
+    settings:
+      base:
+        # Candidate Bundle ID per product-spec.md Section 16.0 (confirm before App Store submission)
+        PRODUCT_BUNDLE_IDENTIFIER: app.kumepo.mobile
+        INFOPLIST_KEY_CFBundleDisplayName: Kumepo
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Kumepo uses the microphone for on-device offline voice capture."
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1

@@ -1,0 +1,57 @@
+{
+  "name": "kumepo-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Kumepo — AI inspiration capture, local-first Todo, and remote Coding Agent collaboration platform on Cloudflare Free Plan.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "cloud/durable-objects",
+    "cloud/worker",
+    "runner",
+    "apps/web",
+    "apps/feedback",
+    "sdk/*"
+  ],
+  "scripts": {
+    "build": "npm run build:packages && npm run build:apps && npm run build:runner && npm run build:sdk",
+    "build:packages": "npm run build --workspace=@kumepo/schemas && npm run build --workspace=@kumepo/protocol && npm run build --workspace=@kumepo/task-engine && npm run build --workspace=@kumepo/sync-engine && npm run build --workspace=@kumepo/ai-gateway && npm run build --workspace=@kumepo/intent-protocol && npm run build --workspace=@kumepo/design-system && npm run build --workspace=@kumepo/mascot",
+    "build:apps": "npm run build --workspace=@kumepo/web && npm run build --workspace=@kumepo/feedback",
+    "build:runner": "npm run build --workspace=@kumepo/runner",
+    "build:sdk": "npm run build --workspace=@kumepo/sdk && npm run build --workspace=@kumepo/mcp-server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev:worker": "wrangler dev",
+    "dev:web": "npm run dev --workspace=@kumepo/web",
+    "runner": "tsx runner/src/cli.ts",
+    "deploy": "tsx scripts/deploy.ts",
+    "setup": "tsx scripts/setup.ts",
+    "doctor": "tsx scripts/doctor.ts",
+    "update": "tsx scripts/update.ts",
+    "backup": "tsx scripts/backup.ts",
+    "restore": "tsx scripts/restore.ts",
+    "uninstall:kumepo": "tsx scripts/uninstall.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20250428.0",
+    "@types/node": "22.15.3",
+    "@types/react": "19.1.2",
+    "@types/react-dom": "19.1.2",
+    "@types/ws": "8.18.1",
+    "@vitejs/plugin-react": "4.4.1",
+    "tsx": "4.19.3",
+    "typescript": "5.8.3",
+    "vite": "6.3.5",
+    "vitest": "3.1.4",
+    "wrangler": "4.14.0"
+  },
+  "dependencies": {
+    "kumepo-monorepo": "file:"
+  }
+}

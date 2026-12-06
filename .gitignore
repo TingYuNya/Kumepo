@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.vite/
+.wrangler/
+*.tsbuildinfo
+
+# Secrets & local environment (NEVER commit)
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
+# Local runtime state, recordings, DB dumps
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.wav
+*.m4a
+*.pcm
+backups/
+.kumepo/
+
+# Android & iOS
+apps/android/.gradle/
+apps/android/local.properties
+apps/android/**/build/
+apps/ios/.build/
+apps/ios/DerivedData/
+apps/desktop/src-tauri/target/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.idea/
+*.iml

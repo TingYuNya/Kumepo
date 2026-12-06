@@ -1,0 +1,16 @@
+{
+  "name": "@kumepo/feedback",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@kumepo/design-system": "0.1.0",
+    "@kumepo/mascot": "0.1.0",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

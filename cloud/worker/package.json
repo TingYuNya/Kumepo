@@ -1,0 +1,21 @@
+{
+  "name": "@kumepo/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "dependencies": {
+    "@kumepo/ai-gateway": "0.1.0",
+    "@kumepo/design-system": "0.1.0",
+    "@kumepo/durable-objects": "0.1.0",
+    "@kumepo/protocol": "0.1.0",
+    "@kumepo/schemas": "0.1.0",
+    "@kumepo/sync-engine": "0.1.0",
+    "@kumepo/task-engine": "0.1.0",
+    "hono": "4.7.7",
+    "zod": "3.24.2"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

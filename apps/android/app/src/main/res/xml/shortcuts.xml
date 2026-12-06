@@ -1,0 +1,38 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="capture_voice"
+        android:enabled="true"
+        android:icon="@drawable/ic_pepo_mono"
+        android:shortcutShortLabel="@string/shortcut_voice_short"
+        android:shortcutLongLabel="@string/shortcut_voice_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="kumepo://intent/capture_voice?source=shortcut&amp;record=1"
+            android:targetPackage="app.kumepo.mobile"
+            android:targetClass="app.kumepo.mobile.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="create_todo"
+        android:enabled="true"
+        android:icon="@drawable/ic_pepo_mono"
+        android:shortcutShortLabel="@string/shortcut_todo_short"
+        android:shortcutLongLabel="@string/shortcut_todo_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="kumepo://intent/create_todo?source=shortcut"
+            android:targetPackage="app.kumepo.mobile"
+            android:targetClass="app.kumepo.mobile.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="report_bug"
+        android:enabled="true"
+        android:icon="@drawable/ic_pepo_mono"
+        android:shortcutShortLabel="@string/shortcut_bug_short"
+        android:shortcutLongLabel="@string/shortcut_bug_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="kumepo://intent/report_bug?source=shortcut"
+            android:targetPackage="app.kumepo.mobile"
+            android:targetClass="app.kumepo.mobile.MainActivity" />
+    </shortcut>
+</shortcuts>

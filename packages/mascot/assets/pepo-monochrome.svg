@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 120 120" role="img" aria-label="Pepo (Ready)">
+  <title>Pepo (Ready)</title>
+  <g class="pepo-animated">
+    <!-- Ears -->
+    <circle cx="34" cy="33" r="12" fill="none" stroke="currentColor" stroke-width="3"/>
+    <circle cx="86" cy="33" r="12" fill="none" stroke="currentColor" stroke-width="3"/>
+    
+    <!-- Plump mochi body -->
+    <path d="M35 79 C32 95 38 106 60 106 C82 106 88 95 85 79 C81 70 39 70 35 79 Z"
+      fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+    <!-- Stubby paws -->
+    <ellipse cx="37" cy="86" rx="7.5" ry="6" fill="none" stroke="currentColor" stroke-width="2.8"/>
+    <ellipse cx="83" cy="86" rx="7.5" ry="6" fill="none" stroke="currentColor" stroke-width="2.8"/>
+    <!-- Big squishy abstract bear head -->
+    <rect x="26" y="29" width="68" height="54" rx="27" fill="none" stroke="currentColor" stroke-width="3"/>
+    <!-- Snout -->
+    <ellipse cx="60" cy="64" rx="13" ry="9.5" fill="none" stroke="currentColor" stroke-width="2.2"/>
+    <ellipse cx="60" cy="60.5" rx="4.2" ry="2.8" fill="currentColor"/>
+    <path d="M56.5 66.5 Q60 69.5 63.5 66.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+    
+    
+    <circle cx="47" cy="56" r="3.4" fill="currentColor"/>
+    <circle cx="73" cy="56" r="3.4" fill="currentColor"/>
+    
+    
+  </g>
+</svg>

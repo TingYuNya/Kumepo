@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Kumepo</string>
+    <string name="tile_quick_capture">Kumepo 速记</string>
+    <string name="widget_quick_capture">Kumepo 灵感速记</string>
+    <string name="widget_today_todo">Kumepo 今日待办</string>
+    <string name="widget_agent_monitor">Kumepo Agent 监控</string>
+    <string name="shortcut_voice_short">语音速记</string>
+    <string name="shortcut_voice_long">用 Kumepo 离线语音速记</string>
+    <string name="shortcut_todo_short">新建待办</string>
+    <string name="shortcut_todo_long">在 Kumepo 新建一条待办</string>
+    <string name="shortcut_bug_short">报告 Bug</string>
+    <string name="shortcut_bug_long">截图并记录 Bug 卡片</string>
+</resources>

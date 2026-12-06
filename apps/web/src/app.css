@@ -1,0 +1,227 @@
+.app-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 252px 1fr;
+  background: var(--km-bg-base);
+}
+
+.app-sidebar {
+  background: var(--km-bg-subtle);
+  border-right: 2px solid var(--km-border-default);
+  padding: 20px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+}
+
+.brand-wordmark {
+  font-family: var(--km-font-display);
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--km-text-primary);
+}
+
+.brand-wordmark .dot {
+  color: var(--km-brand-strong);
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--km-text-secondary);
+  font-weight: 700;
+  font-size: 0.94rem;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.nav-item:hover {
+  background: var(--km-surface-card);
+  color: var(--km-text-primary);
+}
+
+.nav-item.active {
+  background: var(--km-surface-card);
+  border-color: var(--km-brand-primary);
+  color: var(--km-brand-strong);
+}
+
+.app-main {
+  padding: 24px 28px 96px;
+  max-width: 1220px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.pepo-banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: var(--km-surface-card);
+  border: 2px solid var(--km-border-default);
+  border-radius: 26px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.task-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  border: 2px solid var(--km-border-default);
+  background: var(--km-surface-card);
+  margin-bottom: 10px;
+}
+
+.task-row.done {
+  background: var(--km-accent-green);
+  border-color: var(--km-accent-green-depth);
+}
+
+.task-check {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  border-radius: 9px;
+  border: 2.5px solid var(--km-brand-strong);
+  background: var(--km-surface-elevated);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin-top: 2px;
+}
+
+.task-check.checked {
+  background: var(--km-brand-strong);
+  color: var(--km-brand-on-strong);
+}
+
+.mobile-bottom-nav {
+  display: none;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(28, 26, 38, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 60;
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--km-surface-card);
+  border: 2px solid var(--km-border-default);
+  border-radius: 28px;
+  padding: 24px;
+}
+
+.kanban-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(220px, 1fr));
+  gap: 14px;
+  overflow-x: auto;
+}
+
+.kanban-col {
+  background: var(--km-bg-subtle);
+  border: 2px solid var(--km-border-default);
+  border-radius: 22px;
+  padding: 12px;
+  min-height: 280px;
+}
+
+@media (max-width: 900px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+  }
+  .app-sidebar {
+    display: none;
+  }
+  .app-main {
+    padding: 16px 14px 96px;
+  }
+  .grid-2, .grid-3 {
+    grid-template-columns: 1fr;
+  }
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    background: var(--km-surface-card);
+    border-top: 2px solid var(--km-border-default);
+    padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+    z-index: 40;
+  }
+  .mobile-nav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    border: none;
+    background: transparent;
+    color: var(--km-text-secondary);
+    font-size: 0.72rem;
+    font-weight: 700;
+    min-width: 56px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .mobile-nav-btn.active {
+    color: var(--km-brand-strong);
+  }
+}
