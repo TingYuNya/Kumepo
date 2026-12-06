@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -24,17 +25,19 @@ import androidx.compose.ui.unit.dp
 import app.kumepo.mobile.ui.theme.LocalReduceMotion
 
 /**
- * Pepo — Original 2D Abstract Bear Mascot for Kumepo (Section 16.2)
- * Driven strictly by real runtime operational state; respects Reduce Motion.
+ * Pepo v2 — Refined Original 2D Abstract Bear Mascot for Kumepo
+ *
+ * Soft organic silhouette (no boxy stacked rectangles!), warm espresso-ink outline,
+ * glossy bean eyes with specular sparkle, lavender collar accent, and clean minimalist state cues.
  */
 enum class PepoState(val labelZh: String, val labelEn: String) {
     IDLE("待机中", "Ready"),
     RECORDING("录音中", "Recording"),
     ORGANIZING("整理灵感", "Organizing"),
-    CODING("Agent 开发中", "Coding"),
+    CODING("Agent 运行中", "Coding"),
     VERIFYING("复现验证中", "Verifying"),
     APPROVAL("等待审批", "Awaiting Approval"),
-    CELEBRATING("已完成", "Completed"),
+    CELEBRATING("全部搞定", "Completed"),
     OFFLINE("离线休眠", "Offline"),
 }
 
@@ -42,17 +45,16 @@ enum class PepoState(val labelZh: String, val labelEn: String) {
 fun PepoMascot(
     state: PepoState,
     modifier: Modifier = Modifier,
-    size: Dp = 76.dp,
-    furColor: Color = Color(0xFFF5E6D3),
-    innerEarColor: Color = Color(0xFFF5C7B3),
+    size: Dp = 64.dp,
+    badgeBg: Color = Color(0xFFEFEAFF),
 ) {
     val reduceMotion = LocalReduceMotion.current
     val bobOffset = if (!reduceMotion && (state == PepoState.IDLE || state == PepoState.CELEBRATING)) {
         val transition = rememberInfiniteTransition(label = "pepo_bob")
         val anim by transition.animateFloat(
             initialValue = 0f,
-            targetValue = -4f,
-            animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse),
+            targetValue = -3f,
+            animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Reverse),
             label = "pepo_y",
         )
         anim
@@ -66,148 +68,142 @@ fun PepoMascot(
             .semantics { contentDescription = "Pepo: ${state.labelZh}" },
     ) {
         val u = this.size.minDimension / 120f
-        val stroke = Stroke(width = 3f * u, cap = StrokeCap.Round)
-        val ink = Color(0xFF2E2B39)
-        val snoutFill = Color(0xFFFFFDF9)
-        val blushFill = Color(0xFFF5C7B3)
-        val yShift = bobOffset * u
+        val y = bobOffset * u
+        val stroke = Stroke(width = 2.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val fur = Color(0xFFF6E9DA)
+        val furShade = Color(0xFFEBD7C2)
+        val innerEar = Color(0xFFF2BDA7)
+        val blush = Color(0xFFF6B9A6)
+        val ink = Color(0xFF2B2638)
+        val violet = Color(0xFF7C5CFA)
 
-        // Ears
-        drawCircle(furColor, radius = 12f * u, center = Offset(34f * u, 33f * u + yShift))
-        drawCircle(ink, radius = 12f * u, center = Offset(34f * u, 33f * u + yShift), style = stroke)
-        drawCircle(innerEarColor, radius = 6f * u, center = Offset(34f * u, 33f * u + yShift))
+        // Soft circular backdrop halo so Pepo anchors cleanly in both Light & Dark cards
+        drawCircle(color = badgeBg, radius = 56f * u, center = Offset(60f * u, 60f * u))
 
-        drawCircle(furColor, radius = 12f * u, center = Offset(86f * u, 33f * u + yShift))
-        drawCircle(ink, radius = 12f * u, center = Offset(86f * u, 33f * u + yShift), style = stroke)
-        drawCircle(innerEarColor, radius = 6f * u, center = Offset(86f * u, 33f * u + yShift))
-
-        // Plump mochi body
-        drawRoundRect(
-            color = furColor,
-            topLeft = Offset(34f * u, 72f * u + yShift),
-            size = Size(52f * u, 34f * u),
-            cornerRadius = CornerRadius(18f * u, 18f * u),
-        )
-        drawRoundRect(
-            color = ink,
-            topLeft = Offset(34f * u, 72f * u + yShift),
-            size = Size(52f * u, 34f * u),
-            cornerRadius = CornerRadius(18f * u, 18f * u),
-            style = stroke,
-        )
-
-        // Big squishy rounded head
-        drawRoundRect(
-            color = furColor,
-            topLeft = Offset(26f * u, 29f * u + yShift),
-            size = Size(68f * u, 54f * u),
-            cornerRadius = CornerRadius(27f * u, 27f * u),
-        )
-        drawRoundRect(
-            color = ink,
-            topLeft = Offset(26f * u, 29f * u + yShift),
-            size = Size(68f * u, 54f * u),
-            cornerRadius = CornerRadius(27f * u, 27f * u),
-            style = stroke,
-        )
-
-        // Snout, nose & gentle smile
-        drawOval(
-            color = snoutFill,
-            topLeft = Offset(47f * u, 54.5f * u + yShift),
-            size = Size(26f * u, 19f * u),
-        )
-        drawOval(
-            color = ink,
-            topLeft = Offset(47f * u, 54.5f * u + yShift),
-            size = Size(26f * u, 19f * u),
-            style = Stroke(width = 2.2f * u),
-        )
-        drawOval(
-            color = ink,
-            topLeft = Offset(55.8f * u, 57.7f * u + yShift),
-            size = Size(8.4f * u, 5.6f * u),
-        )
-        val smilePath = Path().apply {
-            moveTo(56.5f * u, 66.5f * u + yShift)
-            quadraticTo(60f * u, 69.8f * u + yShift, 63.5f * u, 66.5f * u + yShift)
+        // Rounded teddy ears (tucked cleanly into head contour)
+        for (cx in listOf(35f, 85f)) {
+            drawCircle(fur, radius = 12.5f * u, center = Offset(cx * u, 33f * u + y))
+            drawCircle(ink, radius = 12.5f * u, center = Offset(cx * u, 33f * u + y), style = stroke)
+            drawCircle(innerEar, radius = 6.2f * u, center = Offset(cx * u, 33.5f * u + y))
         }
-        drawPath(smilePath, ink, style = Stroke(width = 2.1f * u, cap = StrokeCap.Round))
 
-        // Blush cheeks
-        drawOval(
-            color = blushFill.copy(alpha = 0.8f),
-            topLeft = Offset(32.5f * u, 59.8f * u + yShift),
-            size = Size(11f * u, 6.4f * u),
-        )
-        drawOval(
-            color = blushFill.copy(alpha = 0.8f),
-            topLeft = Offset(76.5f * u, 59.8f * u + yShift),
-            size = Size(11f * u, 6.4f * u),
-        )
+        // Soft organic dumpling body (tapered shoulders, cozy round base)
+        val bodyPath = Path().apply {
+            moveTo(36f * u, 80f * u + y)
+            cubicTo(32f * u, 97f * u + y, 40f * u, 108f * u + y, 60f * u, 108f * u + y)
+            cubicTo(80f * u, 108f * u + y, 88f * u, 97f * u + y, 84f * u, 80f * u + y)
+            close()
+        }
+        drawPath(bodyPath, fur)
+        drawPath(bodyPath, ink, style = stroke)
 
-        // Eyes driven by real state
+        // Subtle lavender scarf band separating head & body
+        val scarf = Path().apply {
+            moveTo(41f * u, 80f * u + y)
+            quadraticTo(60f * u, 87f * u + y, 79f * u, 80f * u + y)
+            lineTo(77f * u, 87f * u + y)
+            quadraticTo(60f * u, 93f * u + y, 43f * u, 87f * u + y)
+            close()
+        }
+        drawPath(scarf, violet)
+        drawPath(scarf, ink, style = Stroke(width = 2.1f * u, join = StrokeJoin.Round))
+
+        // Organic chubby bear head (wider lower cheeks, soft crown)
+        val headPath = Path().apply {
+            moveTo(60f * u, 28f * u + y)
+            cubicTo(84f * u, 28f * u + y, 95f * u, 42f * u + y, 94f * u, 59f * u + y)
+            cubicTo(93f * u, 76f * u + y, 80f * u, 83f * u + y, 60f * u, 83f * u + y)
+            cubicTo(40f * u, 83f * u + y, 27f * u, 76f * u + y, 26f * u, 59f * u + y)
+            cubicTo(25f * u, 42f * u + y, 36f * u, 28f * u + y, 60f * u, 28f * u + y)
+            close()
+        }
+        drawPath(headPath, fur)
+        // Tiny chin shade for subtle depth
+        drawOval(
+            color = furShade.copy(alpha = 0.55f),
+            topLeft = Offset(34f * u, 68f * u + y),
+            size = Size(52f * u, 13f * u),
+        )
+        drawPath(headPath, ink, style = stroke)
+
+        // Soft cream snout pad
+        drawOval(
+            color = Color(0xFFFFFDF9),
+            topLeft = Offset(47.5f * u, 55.5f * u + y),
+            size = Size(25f * u, 18.5f * u),
+        )
+        // Little rounded nose + gentle smile
+        drawOval(
+            color = ink,
+            topLeft = Offset(55.8f * u, 58.2f * u + y),
+            size = Size(8.4f * u, 5.4f * u),
+        )
+        val smile = Path().apply {
+            moveTo(55.5f * u, 66.5f * u + y)
+            quadraticTo(60f * u, 70.2f * u + y, 64.5f * u, 66.5f * u + y)
+        }
+        drawPath(smile, ink, style = Stroke(width = 2.2f * u, cap = StrokeCap.Round))
+
+        // Rosy oval cheeks
+        drawOval(blush.copy(alpha = 0.7f), Offset(33f * u, 61.5f * u + y), Size(10.5f * u, 5.8f * u))
+        drawOval(blush.copy(alpha = 0.7f), Offset(76.5f * u, 61.5f * u + y), Size(10.5f * u, 5.8f * u))
+
+        // Expressive Eyes with tiny white specular highlight!
         when (state) {
             PepoState.OFFLINE -> {
-                drawLine(ink, Offset(43f * u, 56f * u + yShift), Offset(51f * u, 56f * u + yShift), 2.8f * u, StrokeCap.Round)
-                drawLine(ink, Offset(69f * u, 56f * u + yShift), Offset(77f * u, 56f * u + yShift), 2.8f * u, StrokeCap.Round)
+                for (x0 in listOf(42.5f, 69.5f)) {
+                    val closed = Path().apply {
+                        moveTo(x0 * u, 56f * u + y)
+                        quadraticTo((x0 + 4f) * u, 59.5f * u + y, (x0 + 8f) * u, 56f * u + y)
+                    }
+                    drawPath(closed, ink, style = Stroke(2.6f * u, cap = StrokeCap.Round))
+                }
             }
             PepoState.CELEBRATING -> {
-                val leftArc = Path().apply {
-                    moveTo(43f * u, 57f * u + yShift)
-                    quadraticTo(47f * u, 51f * u + yShift, 51f * u, 57f * u + yShift)
+                for (x0 in listOf(42.5f, 69.5f)) {
+                    val happy = Path().apply {
+                        moveTo(x0 * u, 57.5f * u + y)
+                        quadraticTo((x0 + 4f) * u, 51.5f * u + y, (x0 + 8f) * u, 57.5f * u + y)
+                    }
+                    drawPath(happy, ink, style = Stroke(2.6f * u, cap = StrokeCap.Round))
                 }
-                val rightArc = Path().apply {
-                    moveTo(69f * u, 57f * u + yShift)
-                    quadraticTo(73f * u, 51f * u + yShift, 77f * u, 57f * u + yShift)
-                }
-                drawPath(leftArc, ink, style = Stroke(2.6f * u, cap = StrokeCap.Round))
-                drawPath(rightArc, ink, style = Stroke(2.6f * u, cap = StrokeCap.Round))
             }
             else -> {
-                drawCircle(ink, radius = 3.5f * u, center = Offset(47f * u, 56f * u + yShift))
-                drawCircle(ink, radius = 3.5f * u, center = Offset(73f * u, 56f * u + yShift))
+                for (cx in listOf(46.5f, 73.5f)) {
+                    drawCircle(ink, radius = 3.9f * u, center = Offset(cx * u, 55.5f * u + y))
+                    drawCircle(Color.White, radius = 1.3f * u, center = Offset((cx - 1.2f) * u, 54.2f * u + y))
+                }
             }
         }
 
-        // State props
+        // Cute stubby front paws tucked gently on belly
+        drawOval(fur, Offset(35f * u, 85f * u + y), Size(13f * u, 10f * u))
+        drawOval(ink, Offset(35f * u, 85f * u + y), Size(13f * u, 10f * u), style = Stroke(2.4f * u))
+        drawOval(fur, Offset(72f * u, 85f * u + y), Size(13f * u, 10f * u))
+        drawOval(ink, Offset(72f * u, 85f * u + y), Size(13f * u, 10f * u), style = Stroke(2.4f * u))
+
+        // Clean Corner Status Dot / Minimalist Prop (Never awkward rectangles stuck to face!)
         when (state) {
             PepoState.RECORDING -> {
-                drawCircle(Color(0xFFF5C7B3).copy(alpha = 0.5f), 14f * u, Offset(96f * u, 76f * u))
-                drawRoundRect(
-                    Color(0xFF6B50B0),
-                    Offset(90f * u, 66f * u),
-                    Size(12f * u, 18f * u),
-                    CornerRadius(6f * u, 6f * u),
-                )
-            }
-            PepoState.ORGANIZING -> {
-                drawRoundRect(
-                    Color(0xFFF7E5A5),
-                    Offset(82f * u, 70f * u),
-                    Size(24f * u, 22f * u),
-                    CornerRadius(5f * u, 5f * u),
-                )
-            }
-            PepoState.CODING -> {
-                drawRoundRect(
-                    Color(0xFFA8D5EF),
-                    Offset(34f * u, 92f * u),
-                    Size(52f * u, 16f * u),
-                    CornerRadius(6f * u, 6f * u),
-                )
-            }
-            PepoState.VERIFYING -> {
-                drawCircle(Color(0xFFA8D5EF).copy(alpha = 0.7f), 11f * u, Offset(93f * u, 76f * u))
-                drawCircle(ink, 11f * u, Offset(93f * u, 76f * u), style = Stroke(2.5f * u))
-                drawLine(ink, Offset(101f * u, 84f * u), Offset(109f * u, 93f * u), 3.5f * u, StrokeCap.Round)
-            }
-            PepoState.APPROVAL -> {
-                drawRoundRect(Color.White, Offset(83f * u, 67f * u), Size(23f * u, 27f * u), CornerRadius(5f * u, 5f * u))
-                drawRoundRect(ink, Offset(83f * u, 67f * u), Size(23f * u, 27f * u), CornerRadius(5f * u, 5f * u), style = Stroke(2.4f * u))
+                drawCircle(Color(0xFFFF6B57), radius = 10f * u, center = Offset(98f * u, 26f * u))
+                drawCircle(Color.White, radius = 4f * u, center = Offset(98f * u, 26f * u))
             }
             PepoState.CELEBRATING -> {
-                drawCircle(Color(0xFFF7E5A5), 10f * u, Offset(95f * u, 68f * u + yShift))
+                drawCircle(Color(0xFFF5C869), radius = 10f * u, center = Offset(98f * u, 24f * u))
+                drawCircle(ink, radius = 10f * u, center = Offset(98f * u, 24f * u), style = Stroke(2f * u))
+            }
+            PepoState.APPROVAL -> {
+                drawRoundRect(
+                    color = Color(0xFFFF866E),
+                    topLeft = Offset(88f * u, 16f * u),
+                    size = Size(20f * u, 20f * u),
+                    cornerRadius = CornerRadius(10f * u, 10f * u),
+                )
+                drawLine(Color.White, Offset(98f * u, 21f * u), Offset(98f * u, 27.5f * u), 2.5f * u, StrokeCap.Round)
+                drawCircle(Color.White, 1.5f * u, Offset(98f * u, 31.2f * u))
+            }
+            PepoState.CODING -> {
+                drawCircle(Color(0xFF45C882), radius = 8.5f * u, center = Offset(98f * u, 26f * u))
             }
             else -> Unit
         }

@@ -1,53 +1,54 @@
-/* Kumepo Design System Stylesheet — Cozy, Tactile, Accessible, Macaron & Crisp */
+/* Kumepo Design System Stylesheet (v2 — Refined Editorial Macaron & Obsidian) */
 
 :root,
 [data-theme="light"] {
-  --km-bg-base: #FFF9F1;
-  --km-bg-subtle: #F6EFE4;
+  --km-bg-base: #FAF7F2;
+  --km-bg-subtle: #F3EFE8;
   --km-surface-card: #FFFFFF;
-  --km-surface-elevated: #FFFDF9;
-  --km-surface-code: #1F1D2B;
-  --km-brand-primary: #B7A5ED;
-  --km-brand-primary-depth: #927CD8;
-  --km-brand-strong: #6B50B0;
-  --km-brand-strong-depth: #4D358C;
+  --km-surface-elevated: #FFFFFF;
+  --km-surface-code: #14131B;
+  --km-brand-primary: #EFEAFF;
+  --km-brand-primary-depth: #D6C9FF;
+  --km-brand-strong: #6D4CE8;
+  --km-brand-strong-depth: #5133C4;
   --km-brand-on-strong: #FFFFFF;
-  --km-accent-blue: #A8D5EF;
-  --km-accent-blue-text: #1C4F6E;
-  --km-accent-blue-depth: #76B4D8;
-  --km-accent-green: #BDE5C9;
-  --km-accent-green-text: #1C5A34;
-  --km-accent-green-depth: #85C49A;
-  --km-accent-peach: #F5C7B3;
-  --km-accent-peach-text: #79351D;
-  --km-accent-peach-depth: #DC9B7F;
-  --km-accent-yellow: #F7E5A5;
-  --km-accent-yellow-text: #664E09;
-  --km-accent-yellow-depth: #D9BF66;
-  --km-danger-surface: #FAD6D8;
-  --km-danger-strong: #C63643;
-  --km-danger-depth: #97232E;
-  --km-danger-text: #8C1F2A;
-  --km-text-primary: #2E2B39;
-  --km-text-secondary: #625E70;
-  --km-text-muted: #7E788F;
-  --km-border-default: #E9E2EE;
-  --km-border-strong: #D6CAE0;
-  --km-diff-add-bg: #E6F6EC;
-  --km-diff-add-text: #1A5D36;
-  --km-diff-del-bg: #FCE8EA;
-  --km-diff-del-text: #9E222E;
+  --km-accent-blue: #EAF3FC;
+  --km-accent-blue-text: #235B8C;
+  --km-accent-blue-depth: #C4DFF7;
+  --km-accent-green: #E8F6EE;
+  --km-accent-green-text: #1E6B43;
+  --km-accent-green-depth: #BEE5CE;
+  --km-accent-peach: #FFF0EC;
+  --km-accent-peach-text: #B54128;
+  --km-accent-peach-depth: #FAD3C8;
+  --km-accent-yellow: #FDF5DF;
+  --km-accent-yellow-text: #8A5E0A;
+  --km-accent-yellow-depth: #F5DF9F;
+  --km-danger-surface: #FDECEC;
+  --km-danger-strong: #D6404D;
+  --km-danger-depth: #AB2A35;
+  --km-danger-text: #A82430;
+  --km-text-primary: #1E1B2E;
+  --km-text-secondary: #615D73;
+  --km-text-muted: #8F8A9E;
+  --km-border-default: #ECE8DF;
+  --km-border-strong: #DDD7CB;
+  --km-diff-add-bg: #E8F7EE;
+  --km-diff-add-text: #1B663E;
+  --km-diff-del-bg: #FCEBEC;
+  --km-diff-del-text: #A82430;
 
-  --km-radius-card: 24px;
-  --km-radius-card-compact: 18px;
-  --km-radius-button: 20px;
+  --km-radius-card: 22px;
+  --km-radius-card-compact: 16px;
+  --km-radius-button: 16px;
   --km-radius-pill: 9999px;
   --km-radius-sheet: 28px;
   --km-radius-input: 16px;
-  --km-radius-badge: 12px;
+  --km-radius-badge: 10px;
+  --km-shadow-card: 0 1px 2px rgba(30, 27, 46, 0.04);
 
-  --km-font-sans: "Nunito", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", ui-rounded, system-ui, -apple-system, sans-serif;
-  --km-font-display: "Fredoka", "Nunito", "PingFang SC", ui-rounded, system-ui, sans-serif;
+  --km-font-sans: "Inter", "Nunito", "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  --km-font-display: "Plus Jakarta Sans", "Nunito", "PingFang SC", ui-rounded, system-ui, sans-serif;
   --km-font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --km-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -55,41 +56,42 @@
 }
 
 [data-theme="dark"] {
-  --km-bg-base: #242330;
-  --km-bg-subtle: #1C1B26;
-  --km-surface-card: #2E2C3D;
-  --km-surface-elevated: #37354A;
-  --km-surface-code: #171620;
-  --km-brand-primary: #B7A5ED;
-  --km-brand-primary-depth: #8771CE;
-  --km-brand-strong: #9B82E8;
-  --km-brand-strong-depth: #6F55BF;
-  --km-brand-on-strong: #1B1726;
-  --km-accent-blue: #2A4354;
-  --km-accent-blue-text: #B4DEF7;
-  --km-accent-blue-depth: #1E3240;
-  --km-accent-green: #264735;
-  --km-accent-green-text: #C5EDD2;
-  --km-accent-green-depth: #1B3326;
-  --km-accent-peach: #4E342D;
-  --km-accent-peach-text: #FAD1BE;
-  --km-accent-peach-depth: #39241F;
-  --km-accent-yellow: #4B4022;
-  --km-accent-yellow-text: #FAEAAD;
-  --km-accent-yellow-depth: #362E18;
-  --km-danger-surface: #4D282E;
-  --km-danger-strong: #F0717C;
-  --km-danger-depth: #BA4853;
-  --km-danger-text: #FFB3B9;
-  --km-text-primary: #F7F4FA;
-  --km-text-secondary: #C4BED3;
-  --km-text-muted: #9891AA;
-  --km-border-default: #423F56;
-  --km-border-strong: #565270;
-  --km-diff-add-bg: #1F3B2C;
-  --km-diff-add-text: #A9E8BF;
-  --km-diff-del-bg: #452329;
-  --km-diff-del-text: #FFB0B8;
+  --km-bg-base: #14131B;
+  --km-bg-subtle: #1A1924;
+  --km-surface-card: #1E1D29;
+  --km-surface-elevated: #272536;
+  --km-surface-code: #0F0E15;
+  --km-brand-primary: #2A2444;
+  --km-brand-primary-depth: #3D3366;
+  --km-brand-strong: #9B82FF;
+  --km-brand-strong-depth: #7053E3;
+  --km-brand-on-strong: #141024;
+  --km-accent-blue: #1C293B;
+  --km-accent-blue-text: #8BC5FA;
+  --km-accent-blue-depth: #273A54;
+  --km-accent-green: #172E23;
+  --km-accent-green-text: #6EE0A1;
+  --km-accent-green-depth: #214232;
+  --km-accent-peach: #321E22;
+  --km-accent-peach-text: #FF9985;
+  --km-accent-peach-depth: #4A2C32;
+  --km-accent-yellow: #302819;
+  --km-accent-yellow-text: #F8CE70;
+  --km-accent-yellow-depth: #473B24;
+  --km-danger-surface: #361D22;
+  --km-danger-strong: #F26D7A;
+  --km-danger-depth: #C44552;
+  --km-danger-text: #FFA8B1;
+  --km-text-primary: #F4F2FA;
+  --km-text-secondary: #A5A0B8;
+  --km-text-muted: #736E87;
+  --km-border-default: #2B293B;
+  --km-border-strong: #3C3952;
+  --km-diff-add-bg: #152B21;
+  --km-diff-add-text: #7CE6AB;
+  --km-diff-del-bg: #331B20;
+  --km-diff-del-text: #FF9CA6;
+  --km-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.24);
 }
 
 * {
@@ -106,89 +108,122 @@ html, body {
   line-height: 1.5;
 }
 
-/* Duolingo-inspired tactile pressable button */
+/* Calm quiet secondary button by default; 3D Duolingo lip reserved for primary/danger CTAs */
 .km-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   min-height: 44px;
-  padding: 10px 18px;
+  padding: 10px 16px;
   border-radius: var(--km-radius-button);
-  border: 2px solid var(--km-border-default);
-  border-bottom-width: 4px;
-  border-bottom-color: var(--km-border-strong);
+  border: 1px solid var(--km-border-default);
   background: var(--km-surface-card);
   color: var(--km-text-primary);
   font-family: var(--km-font-sans);
-  font-weight: 700;
-  font-size: 0.94rem;
+  font-weight: 600;
+  font-size: 0.92rem;
   cursor: pointer;
   user-select: none;
-  transition: transform 110ms var(--km-spring), border-bottom-width 90ms ease, background-color 140ms ease;
+  transition: transform 110ms var(--km-ease), background-color 140ms ease, border-color 140ms ease, box-shadow 110ms ease;
 }
 
 .km-btn:hover:not(:disabled) {
-  filter: brightness(0.99);
+  background: var(--km-bg-subtle);
+  border-color: var(--km-border-strong);
 }
 
 .km-btn:active:not(:disabled) {
-  transform: translateY(3px);
-  border-bottom-width: 1px;
-  margin-bottom: 3px;
+  transform: scale(0.98);
 }
 
 .km-btn:focus-visible {
-  outline: 3px solid var(--km-brand-primary);
+  outline: 2px solid var(--km-brand-strong);
   outline-offset: 2px;
 }
 
 .km-btn:disabled {
-  opacity: 0.52;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
+/* Signature Duolingo tactile 3D lip — reserved strictly for hero & destructive primary CTAs */
 .km-btn-primary {
   background: var(--km-brand-strong);
-  border-color: var(--km-brand-strong);
-  border-bottom-color: var(--km-brand-strong-depth);
+  border: none;
+  box-shadow: 0 4px 0 var(--km-brand-strong-depth);
   color: var(--km-brand-on-strong);
+  font-weight: 700;
+}
+
+.km-btn-primary:hover:not(:disabled) {
+  background: var(--km-brand-strong);
+  filter: brightness(1.04);
+}
+
+.km-btn-primary:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--km-brand-strong-depth);
 }
 
 .km-btn-lavender {
   background: var(--km-brand-primary);
-  border-color: var(--km-brand-primary-depth);
-  border-bottom-color: var(--km-brand-primary-depth);
-  color: #251C3A;
+  border: 1px solid var(--km-brand-primary-depth);
+  color: var(--km-brand-strong);
+}
+
+.km-btn-lavender:hover:not(:disabled) {
+  background: var(--km-brand-primary);
+  filter: brightness(0.97);
 }
 
 .km-btn-green {
   background: var(--km-accent-green);
-  border-color: var(--km-accent-green-depth);
-  border-bottom-color: var(--km-accent-green-depth);
+  border: 1px solid var(--km-accent-green-depth);
   color: var(--km-accent-green-text);
+}
+
+.km-btn-green:hover:not(:disabled) {
+  background: var(--km-accent-green);
+  filter: brightness(0.97);
 }
 
 .km-btn-peach {
   background: var(--km-accent-peach);
-  border-color: var(--km-accent-peach-depth);
-  border-bottom-color: var(--km-accent-peach-depth);
+  border: 1px solid var(--km-accent-peach-depth);
   color: var(--km-accent-peach-text);
+}
+
+.km-btn-peach:hover:not(:disabled) {
+  background: var(--km-accent-peach);
+  filter: brightness(0.97);
 }
 
 .km-btn-danger {
   background: var(--km-danger-strong);
-  border-color: var(--km-danger-strong);
-  border-bottom-color: var(--km-danger-depth);
+  border: none;
+  box-shadow: 0 4px 0 var(--km-danger-depth);
   color: #FFFFFF;
+  font-weight: 700;
 }
 
-/* Rounded Kumepo Card */
+.km-btn-danger:hover:not(:disabled) {
+  background: var(--km-danger-strong);
+  filter: brightness(1.04);
+}
+
+.km-btn-danger:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--km-danger-depth);
+}
+
+/* Calm Editorial Kumepo Card (1px hairline + soft lift) */
 .km-card {
   background: var(--km-surface-card);
-  border: 2px solid var(--km-border-default);
+  border: 1px solid var(--km-border-default);
   border-radius: var(--km-radius-card);
-  padding: 18px;
+  box-shadow: var(--km-shadow-card);
+  padding: 20px;
   transition: border-color 160ms var(--km-ease), transform 180ms var(--km-ease);
 }
 
@@ -204,12 +239,12 @@ html, body {
   min-height: 44px;
   padding: 10px 14px;
   border-radius: var(--km-radius-input);
-  border: 2px solid var(--km-border-default);
+  border: 1px solid var(--km-border-default);
   background: var(--km-surface-elevated);
   color: var(--km-text-primary);
   font-family: var(--km-font-sans);
-  font-size: 0.95rem;
-  transition: border-color 150ms ease;
+  font-size: 0.94rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .km-input:focus,
@@ -217,18 +252,19 @@ html, body {
 .km-select:focus {
   outline: none;
   border-color: var(--km-brand-strong);
+  box-shadow: 0 0 0 3px var(--km-brand-primary);
 }
 
-/* Badges with text + color (accessible, never color-only) */
+/* Crisp understated status pills (text + tint, never heavy borders) */
 .km-badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 10px;
+  padding: 3px 10px;
   border-radius: var(--km-radius-badge);
-  font-size: 0.78rem;
-  font-weight: 700;
-  border: 1.5px solid transparent;
+  font-size: 0.76rem;
+  font-weight: 600;
+  border: 1px solid transparent;
 }
 
 .km-badge-blue { background: var(--km-accent-blue); color: var(--km-accent-blue-text); }
@@ -247,7 +283,7 @@ html, body {
   border-radius: 16px;
   padding: 14px 16px;
   overflow-x: auto;
-  border: 2px solid var(--km-border-default);
+  border: 1px solid var(--km-border-default);
 }
 
 .km-diff-add {

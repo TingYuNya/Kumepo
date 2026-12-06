@@ -55,32 +55,32 @@ class QuickCaptureWidget : GlanceAppWidget() {
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .background(Color(0xFFFFF9F1))
+                    .background(Color(0xFFFAF7F2))
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     text = "kumepo.",
-                    style = TextStyle(color = ColorProvider(Color(0xFF6B50B0)), fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                    style = TextStyle(color = ColorProvider(Color(0xFF6D4CE8)), fontWeight = FontWeight.Bold, fontSize = 16.sp),
                 )
                 Spacer(GlanceModifier.height(8.dp))
                 Row(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "🎙 语音",
                         modifier = GlanceModifier
-                            .background(Color(0xFFF5C7B3))
+                            .background(Color(0xFFFFF0EC))
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .clickable(actionStartActivity(voiceIntent)),
-                        style = TextStyle(color = ColorProvider(Color(0xFF79351D)), fontWeight = FontWeight.Bold),
+                        style = TextStyle(color = ColorProvider(Color(0xFFB54128)), fontWeight = FontWeight.Bold),
                     )
                     Text(
                         text = "  ✏️ 速记",
                         modifier = GlanceModifier
-                            .background(Color(0xFFB7A5ED))
+                            .background(Color(0xFFEFEAFF))
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .clickable(actionStartActivity(textIntent)),
-                        style = TextStyle(color = ColorProvider(Color(0xFF251C3A)), fontWeight = FontWeight.Bold),
+                        style = TextStyle(color = ColorProvider(Color(0xFF5133C4)), fontWeight = FontWeight.Bold),
                     )
                 }
             }
@@ -96,25 +96,25 @@ class TodayTodoWidget : GlanceAppWidget() {
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .background(Color(0xFFFFF9F1))
+                    .background(Color(0xFFFAF7F2))
                     .padding(14.dp)
                     .clickable(actionStartActivity(openIntent)),
             ) {
                 Text(
                     text = "Kumepo · 今日待办 (${tasks.size})",
-                    style = TextStyle(color = ColorProvider(Color(0xFF2E2B39)), fontWeight = FontWeight.Bold, fontSize = 15.sp),
+                    style = TextStyle(color = ColorProvider(Color(0xFF1E1B2E)), fontWeight = FontWeight.Bold, fontSize = 15.sp),
                 )
                 Spacer(GlanceModifier.height(6.dp))
                 if (tasks.isEmpty()) {
                     Text(
                         text = "暂无待办 · 点击快速记录",
-                        style = TextStyle(color = ColorProvider(Color(0xFF625E70)), fontSize = 13.sp),
+                        style = TextStyle(color = ColorProvider(Color(0xFF615D73)), fontSize = 13.sp),
                     )
                 } else {
                     tasks.forEach { t ->
                         Text(
                             text = "${if (t.status == "done") "✓" else "○"} ${t.title}",
-                            style = TextStyle(color = ColorProvider(Color(0xFF2E2B39)), fontSize = 13.sp),
+                            style = TextStyle(color = ColorProvider(Color(0xFF1E1B2E)), fontSize = 13.sp),
                             modifier = GlanceModifier.padding(vertical = 2.dp),
                         )
                     }
@@ -138,18 +138,18 @@ class AgentMonitorWidget : GlanceAppWidget() {
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .background(Color(0xFF242330))
+                    .background(Color(0xFF14131B))
                     .padding(14.dp)
                     .clickable(actionStartActivity(openIntent)),
             ) {
                 Text(
                     text = "Kumepo Hub · Agent 状态",
-                    style = TextStyle(color = ColorProvider(Color(0xFFD8CEFA)), fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                    style = TextStyle(color = ColorProvider(Color(0xFF9B82FF)), fontWeight = FontWeight.Bold, fontSize = 14.sp),
                 )
                 Spacer(GlanceModifier.height(6.dp))
                 Text(
                     text = cachedSummary,
-                    style = TextStyle(color = ColorProvider(Color(0xFFF7F4FA)), fontSize = 13.sp),
+                    style = TextStyle(color = ColorProvider(Color(0xFFF4F2FA)), fontSize = 13.sp),
                 )
             }
         }

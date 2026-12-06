@@ -1,17 +1,17 @@
 .app-shell {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 252px 1fr;
+  grid-template-columns: 248px 1fr;
   background: var(--km-bg-base);
 }
 
 .app-sidebar {
   background: var(--km-bg-subtle);
-  border-right: 2px solid var(--km-border-default);
+  border-right: 1px solid var(--km-border-default);
   padding: 20px 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   position: sticky;
   top: 0;
   height: 100vh;
@@ -22,14 +22,14 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 8px;
+  padding: 6px 8px 10px;
 }
 
 .brand-wordmark {
   font-family: var(--km-font-display);
-  font-size: 1.55rem;
+  font-size: 1.5rem;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   color: var(--km-text-primary);
 }
 
@@ -44,12 +44,12 @@
   width: 100%;
   min-height: 44px;
   padding: 10px 14px;
-  border-radius: 16px;
-  border: 2px solid transparent;
+  border-radius: 14px;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--km-text-secondary);
-  font-weight: 700;
-  font-size: 0.94rem;
+  font-weight: 600;
+  font-size: 0.92rem;
   cursor: pointer;
   text-align: left;
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
@@ -62,13 +62,15 @@
 
 .nav-item.active {
   background: var(--km-surface-card);
-  border-color: var(--km-brand-primary);
+  border-color: var(--km-border-default);
   color: var(--km-brand-strong);
+  font-weight: 700;
+  box-shadow: var(--km-shadow-card);
 }
 
 .app-main {
-  padding: 24px 28px 96px;
-  max-width: 1220px;
+  padding: 28px 32px 96px;
+  max-width: 1180px;
   width: 100%;
   margin: 0 auto;
 }
@@ -87,9 +89,10 @@
   align-items: center;
   gap: 16px;
   background: var(--km-surface-card);
-  border: 2px solid var(--km-border-default);
-  border-radius: 26px;
-  padding: 16px 20px;
+  border: 1px solid var(--km-border-default);
+  border-radius: 22px;
+  box-shadow: var(--km-shadow-card);
+  padding: 14px 18px;
   margin-bottom: 20px;
 }
 
@@ -110,33 +113,43 @@
   align-items: flex-start;
   gap: 12px;
   padding: 14px 16px;
-  border-radius: 20px;
-  border: 2px solid var(--km-border-default);
+  border-radius: 18px;
+  border: 1px solid var(--km-border-default);
   background: var(--km-surface-card);
+  box-shadow: var(--km-shadow-card);
   margin-bottom: 10px;
+  transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
 }
 
 .task-row.done {
-  background: var(--km-accent-green);
-  border-color: var(--km-accent-green-depth);
+  background: var(--km-bg-subtle);
+  border-color: var(--km-border-default);
+  box-shadow: none;
+  opacity: 0.72;
 }
 
 .task-check {
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  border-radius: 9px;
-  border: 2.5px solid var(--km-brand-strong);
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  border-radius: 9999px;
+  border: 2px solid var(--km-border-strong);
   background: var(--km-surface-elevated);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   margin-top: 2px;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.task-check:hover {
+  border-color: var(--km-brand-strong);
 }
 
 .task-check.checked {
   background: var(--km-brand-strong);
+  border-color: var(--km-brand-strong);
   color: var(--km-brand-on-strong);
 }
 
@@ -147,7 +160,8 @@
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(28, 26, 38, 0.45);
+  background: rgba(20, 19, 27, 0.48);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -161,8 +175,8 @@
   max-height: 90vh;
   overflow-y: auto;
   background: var(--km-surface-card);
-  border: 2px solid var(--km-border-default);
-  border-radius: 28px;
+  border: 1px solid var(--km-border-default);
+  border-radius: 26px;
   padding: 24px;
 }
 
@@ -175,8 +189,8 @@
 
 .kanban-col {
   background: var(--km-bg-subtle);
-  border: 2px solid var(--km-border-default);
-  border-radius: 22px;
+  border: 1px solid var(--km-border-default);
+  border-radius: 20px;
   padding: 12px;
   min-height: 280px;
 }
@@ -203,7 +217,7 @@
     justify-content: space-around;
     align-items: center;
     background: var(--km-surface-card);
-    border-top: 2px solid var(--km-border-default);
+    border-top: 1px solid var(--km-border-default);
     padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
     z-index: 40;
   }
@@ -216,12 +230,13 @@
     background: transparent;
     color: var(--km-text-secondary);
     font-size: 0.72rem;
-    font-weight: 700;
+    font-weight: 600;
     min-width: 56px;
     min-height: 44px;
     cursor: pointer;
   }
   .mobile-nav-btn.active {
     color: var(--km-brand-strong);
+    font-weight: 700;
   }
 }

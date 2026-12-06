@@ -5,7 +5,6 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -40,11 +39,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inbox
@@ -52,16 +53,11 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Today
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -79,21 +75,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -109,23 +109,24 @@ import app.kumepo.mobile.system.OemAssistantRegistry
 import app.kumepo.mobile.system.ParsedKumepoIntent
 import app.kumepo.mobile.ui.mascot.PepoMascot
 import app.kumepo.mobile.ui.mascot.PepoState
-import app.kumepo.mobile.ui.theme.KumepoCardShape
-import app.kumepo.mobile.ui.theme.KumepoTactileButton
+import app.kumepo.mobile.ui.theme.KumepoCard
+import app.kumepo.mobile.ui.theme.KumepoPillShape
+import app.kumepo.mobile.ui.theme.KumepoPrimaryButton
+import app.kumepo.mobile.ui.theme.KumepoQuietButton
 import app.kumepo.mobile.ui.theme.KumepoTheme
 import app.kumepo.mobile.ui.theme.LocalKumepoColors
 import kotlinx.coroutines.CancellationException
 
 /**
- * Kumepo Native Android Compose UI (Section 16 — Cozy Macaron + Tactile Press + Pro Agent View)
+ * Kumepo Android UI v2 — Calm Editorial Hierarchy × Tactile Delight × Crisp Developer Craft
  *
- * Highlights:
- * - Floating capsule bottom bar with center chunky 3D quick-capture button
- * - Original 2D Pepo bear mascot driven strictly by real state
- * - True Android Predictive Back (NavHost built-in + custom PredictiveBackHandler on Capture)
- * - Foldable adaptive list-detail two-pane layout via WindowWidthSizeClass
- * - Monospace high-density Agent log / unified diff / tool approval cards (explicitly labeled when in demo mode)
+ * Structural redesign:
+ * - Eliminates duplicate inputs, boxy double-borders, and clashing 5-color noise
+ * - Things 3-grade breathing room & single-column clarity (adaptive 2-pane on unfolded foldables)
+ * - Duolingo-style tactile 3D press reserved intentionally for hero primary CTAs
+ * - Lody/Paseo-grade monospace Diff & Approval workflow in Kumepo Hub
+ * - True Android Predictive Back (NavHost + PredictiveBackHandler) & dynamic status bar contrast
  */
-
 @Composable
 fun KumepoAndroidApp(
     widthSizeClass: WindowWidthSizeClass,
@@ -136,39 +137,39 @@ fun KumepoAndroidApp(
     var darkMode by rememberSaveable { mutableStateOf(false) }
     var compactMode by rememberSaveable { mutableStateOf(false) }
     var reduceMotion by rememberSaveable { mutableStateOf(false) }
+    var todayFilter by rememberSaveable { mutableStateOf("all") }
     var draftCaptureText by rememberSaveable { mutableStateOf("") }
-    var captureKind by rememberSaveable { mutableStateOf("auto") }
+    var captureKind by rememberSaveable { mutableStateOf("todo") }
     var isRecording by rememberSaveable { mutableStateOf(false) }
     var screenshotBadge by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTaskIdForPane by rememberSaveable { mutableStateOf<String?>(null) }
     var demoApprovalStatus by rememberSaveable { mutableStateOf("pending") }
     var highDensityLogs by rememberSaveable { mutableStateOf(false) }
-    var backendUrlDraft by rememberSaveable { mutableStateOf("https://kumepo-relay.<your-subdomain>.workers.dev") }
+    var backendUrlDraft by rememberSaveable { mutableStateOf("https://kumepo-relay.<subdomain>.workers.dev") }
 
     val tasks = remember { mutableStateListOf<LocalTask>().apply { addAll(db.listActiveTasks()) } }
     val items = remember { mutableStateListOf<LocalCaptureItem>().apply { addAll(db.listItems()) } }
 
-    // Seed clearly labeled [Demo] items ONLY on fresh empty local preview if user taps Load Demo or on initial showcase
-    fun seedLabeledDemoData() {
+    fun loadLabeledDemoData() {
         if (tasks.isNotEmpty()) return
         val demoTasks = listOf(
             LocalTask(
                 title = "适配折叠屏展开态双栏与输入法 Insets",
-                description = "验证折叠屏展开/合拢与键盘弹出时底部按钮无遮挡 [Demo 体验卡片]",
+                description = "验证展开/合拢与键盘弹出时底部输入区无遮挡 [Demo]",
                 status = "open",
                 priority = "high",
                 allDayDate = "今天",
             ),
             LocalTask(
-                title = "端侧 Whisper 离线语音模型下载与校验",
-                description = "确认 ggml-tiny-q5_1 (~31MB) 的 SHA-256 校验与飞行模式转写 [Demo 体验卡片]",
+                title = "端侧 Whisper 离线语音模型 SHA-256 校验",
+                description = "确认 ggml-tiny-q5_1 (~31MB) 飞行模式离线转写链路 [Demo]",
                 status = "in_progress",
                 priority = "medium",
                 allDayDate = "今天",
             ),
             LocalTask(
-                title = "买牛奶与蓝莓，晚上整理周计划",
-                description = "日常个人待办，完全不依赖云端或 AI [Demo 体验卡片]",
+                title = "买牛奶与蓝莓，晚上整理下周计划",
+                description = "个人生活待办，完全不依赖云端与 AI [Demo]",
                 status = "done",
                 priority = "low",
                 allDayDate = "今天",
@@ -181,7 +182,7 @@ fun KumepoAndroidApp(
         val demoItem = LocalCaptureItem(
             sourceType = "voice",
             intentKind = "idea",
-            originalText = "通勤时想到一个点子：在 Agent Hub 里支持单手折叠 Diff 区块并一键通过审批。[Demo 语音转写]",
+            originalText = "通勤时想到一个点子：Agent Hub 的代码 Diff 卡片支持单手展开和一键审批。[Demo 语音转写]",
             asrStatus = "transcribed",
         )
         db.saveCaptureItem(demoItem)
@@ -193,9 +194,7 @@ fun KumepoAndroidApp(
 
     LaunchedEffect(incomingIntent) {
         if (incomingIntent != null) {
-            if (!incomingIntent.text.isNullOrBlank()) {
-                draftCaptureText = incomingIntent.text
-            }
+            if (!incomingIntent.text.isNullOrBlank()) draftCaptureText = incomingIntent.text
             if (incomingIntent.action == "report_bug") captureKind = "bug"
             if (incomingIntent.action in setOf("capture_idea", "capture_voice", "create_todo", "report_bug")) {
                 navController.navigate("capture") { launchSingleTop = true }
@@ -215,17 +214,19 @@ fun KumepoAndroidApp(
                 controller.isAppearanceLightNavigationBars = !darkMode
             }
         }
+
         val colors = LocalKumepoColors.current
         val navBackStack by navController.currentBackStackEntryAsState()
         val currentRoute = navBackStack?.destination?.route ?: "today"
         val showBottomNav = currentRoute in setOf("today", "inbox", "agents", "settings")
 
         Scaffold(
-            containerColor = colors.bgBase,
+            containerColor = colors.canvas,
             bottomBar = {
                 if (showBottomNav) {
-                    KumepoFloatingBottomBar(
+                    KumepoBottomBar(
                         currentRoute = currentRoute,
+                        inboxBadge = items.size,
                         onNavigate = { route ->
                             navController.navigate(route) {
                                 launchSingleTop = true
@@ -251,83 +252,22 @@ fun KumepoAndroidApp(
                     val pepoState = when {
                         isRecording -> PepoState.RECORDING
                         tasks.isNotEmpty() && tasks.all { it.status == "done" } -> PepoState.CELEBRATING
-                        tasks.any { it.status == "in_progress" } -> PepoState.ORGANIZING
                         else -> PepoState.IDLE
                     }
 
-                    if (isExpanded) {
-                        Row(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                TodayScreenContent(
-                                    tasks = tasks,
-                                    inboxCount = items.size,
-                                    pepoState = pepoState,
-                                    darkMode = darkMode,
-                                    compactMode = compactMode,
-                                    onToggleDark = { darkMode = !darkMode },
-                                    onToggleCompact = { compactMode = !compactMode },
-                                    onQuickVoice = {
-                                        captureKind = "auto"
-                                        navController.navigate("capture")
-                                    },
-                                    onQuickBug = {
-                                        captureKind = "bug"
-                                        navController.navigate("capture")
-                                    },
-                                    onLoadDemo = { seedLabeledDemoData() },
-                                    onAddTask = { title, priority ->
-                                        val task = LocalTask(title = title, priority = priority, allDayDate = "今天")
-                                        db.upsertTaskAndEnqueueOutbox(task, "create")
-                                        tasks.add(0, task)
-                                    },
-                                    onToggleTask = { task ->
-                                        val next = task.copy(
-                                            status = if (task.status == "done") "open" else "done",
-                                            version = task.version + 1,
-                                        )
-                                        db.upsertTaskAndEnqueueOutbox(next, "update")
-                                        val idx = tasks.indexOfFirst { it.id == task.id }
-                                        if (idx >= 0) tasks[idx] = next
-                                    },
-                                    onOpenDetail = { selectedTaskIdForPane = it.id },
-                                )
-                            }
-                            Spacer(Modifier.width(16.dp))
-                            Box(modifier = Modifier.weight(1f).fillMaxHeight().padding(top = 12.dp)) {
-                                val detailTask = tasks.firstOrNull { it.id == selectedTaskIdForPane } ?: tasks.firstOrNull()
-                                if (detailTask != null) {
-                                    TaskDetailScreen(
-                                        task = detailTask,
-                                        onBack = null,
-                                        onDispatchAgent = { navController.navigate("agents") },
-                                    )
-                                } else {
-                                    EmptyDetailPlaceholder()
-                                }
-                            }
-                        }
-                    } else {
-                        TodayScreenContent(
+                    val todayContent: @Composable () -> Unit = {
+                        TodayScreen(
                             tasks = tasks,
-                            inboxCount = items.size,
+                            activeFilter = todayFilter,
                             pepoState = pepoState,
                             darkMode = darkMode,
                             compactMode = compactMode,
+                            onSelectFilter = { todayFilter = it },
                             onToggleDark = { darkMode = !darkMode },
-                            onToggleCompact = { compactMode = !compactMode },
-                            onQuickVoice = {
-                                captureKind = "auto"
+                            onLoadDemo = { loadLabeledDemoData() },
+                            onQuickCapture = { kind ->
+                                captureKind = kind
                                 navController.navigate("capture")
-                            },
-                            onQuickBug = {
-                                captureKind = "bug"
-                                navController.navigate("capture")
-                            },
-                            onLoadDemo = { seedLabeledDemoData() },
-                            onAddTask = { title, priority ->
-                                val task = LocalTask(title = title, priority = priority, allDayDate = "今天")
-                                db.upsertTaskAndEnqueueOutbox(task, "create")
-                                tasks.add(0, task)
                             },
                             onToggleTask = { task ->
                                 val next = task.copy(
@@ -338,8 +278,32 @@ fun KumepoAndroidApp(
                                 val idx = tasks.indexOfFirst { it.id == task.id }
                                 if (idx >= 0) tasks[idx] = next
                             },
-                            onOpenDetail = { navController.navigate("task/${it.id}") },
+                            onOpenDetail = {
+                                if (isExpanded) selectedTaskIdForPane = it.id
+                                else navController.navigate("task/${it.id}")
+                            },
                         )
+                    }
+
+                    if (isExpanded) {
+                        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                            Box(Modifier.weight(1f).fillMaxHeight()) { todayContent() }
+                            Spacer(Modifier.width(16.dp))
+                            Box(Modifier.weight(1f).fillMaxHeight().padding(top = 12.dp)) {
+                                val detailTask = tasks.firstOrNull { it.id == selectedTaskIdForPane } ?: tasks.firstOrNull()
+                                if (detailTask != null) {
+                                    TaskDetailScreen(
+                                        task = detailTask,
+                                        onBack = null,
+                                        onDispatchAgent = { navController.navigate("agents") },
+                                    )
+                                } else {
+                                    EmptyDetailPane()
+                                }
+                            }
+                        }
+                    } else {
+                        todayContent()
                     }
                 }
 
@@ -358,7 +322,7 @@ fun KumepoAndroidApp(
                     }
                 }
 
-                // Quick Capture / Voice / Screenshot Bug Sheet with REAL PredictiveBackHandler!
+                // Quick Capture Sheet (Focused Paper Composer + Live PredictiveBackHandler)
                 composable("capture") {
                     var backProgress by remember { mutableFloatStateOf(0f) }
 
@@ -368,7 +332,7 @@ fun KumepoAndroidApp(
                         if (uri != null) {
                             val sanitized = ImageSanitizer.compressAndStripExif(context, uri)
                             screenshotBadge = if (sanitized != null) {
-                                "已压缩截图 ${sanitized.width}×${sanitized.height} (${sanitized.bytes.size / 1024} KiB · EXIF 已清除)"
+                                "${sanitized.width}×${sanitized.height} · ${sanitized.bytes.size / 1024} KiB · EXIF 已清除"
                             } else {
                                 "截图体积超限，请裁剪后重试"
                             }
@@ -395,8 +359,8 @@ fun KumepoAndroidApp(
                         }
                     }
 
-                    val scale = 1f - (backProgress * 0.08f)
-                    val translateX = backProgress * 48f
+                    val scale = 1f - (backProgress * 0.06f)
+                    val translateX = backProgress * 44f
 
                     Column(
                         modifier = Modifier
@@ -408,169 +372,198 @@ fun KumepoAndroidApp(
                             }
                             .imePadding()
                             .navigationBarsPadding()
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { navController.popBackStack() }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                            }
-                            Text("快速记录", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = colors.textPrimary)
-                            Spacer(Modifier.weight(1f))
-                            MacaronPill(
-                                text = "预测式返回保护草稿",
-                                bg = colors.accentBlue,
-                                fg = colors.accentBlueText,
-                            )
-                        }
-
-                        Spacer(Modifier.height(10.dp))
-                        Card(
-                            shape = KumepoCardShape,
-                            colors = CardDefaults.cardColors(containerColor = colors.surfaceCard),
-                            border = BorderStroke(2.dp, colors.borderDefault),
+                        // Top bar
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                PepoMascot(
-                                    state = if (isRecording) PepoState.RECORDING else if (captureKind == "bug") PepoState.VERIFYING else PepoState.ORGANIZING,
-                                    size = 66.dp,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        text = if (isRecording) "Pepo 正在本地录音…" else "随时记下灵感、待办或截图 Bug",
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.textPrimary,
-                                    )
-                                    Text(
-                                        text = "离线先持久化，支持飞行模式端侧转写与自动剥离 EXIF。",
-                                        fontSize = 12.sp,
-                                        color = colors.textSecondary,
-                                    )
-                                }
+                            IconButton(onClick = { navController.popBackStack() }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = colors.inkPrimary)
                             }
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf(
-                                "auto" to "✨ 自动分类",
-                                "todo" to "☑️ 待办 Todo",
-                                "idea" to "💡 灵感 Idea",
-                                "bug" to "🪲 报告 Bug",
-                            ).forEach { (k, label) ->
-                                val selected = captureKind == k
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (selected) colors.brandPrimary else colors.surfaceCard,
-                                    border = BorderStroke(2.dp, if (selected) colors.brandStrong else colors.borderDefault),
-                                    modifier = Modifier.clickable { captureKind = k },
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = if (selected) Color(0xFF251C3A) else colors.textPrimary,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedTextField(
-                            value = draftCaptureText,
-                            onValueChange = { draftCaptureText = it },
-                            modifier = Modifier.fillMaxWidth().height(155.dp),
-                            placeholder = {
-                                Text(
-                                    if (captureKind == "bug") "描述遇到的现象（例如：折叠屏展开后底部按钮挡住输入框）…"
-                                    else "说出或写下任何灵感、任务或链接…",
-                                )
-                            },
-                            shape = RoundedCornerShape(20.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = colors.surfaceCard,
-                                unfocusedContainerColor = colors.surfaceCard,
-                                focusedBorderColor = colors.brandStrong,
-                                unfocusedBorderColor = colors.borderDefault,
-                            ),
-                        )
-
-                        AnimatedVisibility(visible = isRecording) {
-                            RecordingWaveformBanner()
-                        }
-
-                        if (screenshotBadge != null) {
-                            Spacer(Modifier.height(8.dp))
-                            MacaronPill(text = screenshotBadge!!, bg = colors.accentGreen, fg = colors.accentGreenText)
+                            Text(
+                                text = "快速记录",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 19.sp,
+                                color = colors.inkPrimary,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            StatusTag(text = "离线安全保存", bg = colors.surfaceMuted, fg = colors.inkSecondary)
                         }
 
                         Spacer(Modifier.height(14.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            KumepoTactileButton(
-                                onClick = { isRecording = !isRecording },
-                                containerColor = if (isRecording) colors.dangerStrong else colors.accentPeach,
-                                depthColor = if (isRecording) colors.dangerDepth else Color(0xFFDC9B7F),
-                                contentColor = if (isRecording) Color.White else colors.accentPeachText,
-                                modifier = Modifier.weight(1f),
+
+                        // Segmented Kind Track (Clean Single Pill Track, No Clashing Colors)
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.surfaceMuted,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (isRecording) "停止录音" else "离线录音", fontWeight = FontWeight.Bold)
-                            }
-                            KumepoTactileButton(
-                                onClick = {
-                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                },
-                                containerColor = colors.accentBlue,
-                                depthColor = Color(0xFF76B4D8),
-                                contentColor = colors.accentBlueText,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("添加截图", fontWeight = FontWeight.Bold)
+                                listOf(
+                                    "todo" to "待办",
+                                    "idea" to "灵感",
+                                    "bug" to "Bug 截图",
+                                ).forEach { (k, label) ->
+                                    val selected = captureKind == k
+                                    Surface(
+                                        shape = RoundedCornerShape(11.dp),
+                                        color = if (selected) colors.surfaceElevated else Color.Transparent,
+                                        border = if (selected) BorderStroke(1.dp, colors.hairlineStrong) else null,
+                                        shadowElevation = if (selected) 1.dp else 0.dp,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { captureKind = k },
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(vertical = 9.dp),
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) colors.inkPrimary else colors.inkSecondary,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
-                        Spacer(Modifier.height(12.dp))
-                        KumepoTactileButton(
-                            onClick = {
-                                if (draftCaptureText.isNotBlank() || screenshotBadge != null) {
-                                    val textToSave = draftCaptureText.trim().ifBlank { screenshotBadge ?: "语音/截图记录" }
-                                    val item = LocalCaptureItem(
-                                        sourceType = if (screenshotBadge != null) "image" else if (isRecording) "voice" else "text",
-                                        intentKind = captureKind,
-                                        originalText = textToSave,
-                                        asrStatus = if (isRecording) "saved" else null,
+                        Spacer(Modifier.height(14.dp))
+
+                        // Clean Spacious Paper Composer Card
+                        KumepoCard(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                            Column(Modifier.fillMaxSize().padding(18.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    PepoMascot(
+                                        state = if (isRecording) PepoState.RECORDING else PepoState.IDLE,
+                                        size = 44.dp,
+                                        badgeBg = colors.accentSoft,
                                     )
-                                    db.saveCaptureItem(item)
-                                    items.add(0, item)
-                                    if (captureKind == "todo") {
-                                        val task = LocalTask(title = textToSave.take(80), allDayDate = "今天", priority = "medium")
-                                        db.upsertTaskAndEnqueueOutbox(task, "create")
-                                        tasks.add(0, task)
-                                    }
-                                    draftCaptureText = ""
-                                    screenshotBadge = null
-                                    isRecording = false
-                                    navController.popBackStack()
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = when {
+                                            isRecording -> "正在离线录音，停止后保留原始 WAV"
+                                            captureKind == "bug" -> "粘贴截图并描述现象，AI 将拆解验证优先 Todo"
+                                            captureKind == "todo" -> "保存后将直接添加到「今天」列表"
+                                            else -> "随手写下任何念头，稍后可一键整理"
+                                        },
+                                        fontSize = 13.sp,
+                                        color = colors.inkSecondary,
+                                    )
                                 }
-                            },
+
+                                Spacer(Modifier.height(16.dp))
+
+                                Box(Modifier.fillMaxWidth().weight(1f)) {
+                                    if (draftCaptureText.isEmpty()) {
+                                        Text(
+                                            text = if (captureKind == "bug") "例如：折叠屏展开以后，底部按钮挡住了输入框…"
+                                            else "写下你想做的事、灵感或粘贴链接…",
+                                            fontSize = 16.sp,
+                                            lineHeight = 24.sp,
+                                            color = colors.inkTertiary,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = draftCaptureText,
+                                        onValueChange = { draftCaptureText = it },
+                                        textStyle = TextStyle(
+                                            fontSize = 16.sp,
+                                            lineHeight = 24.sp,
+                                            color = colors.inkPrimary,
+                                        ),
+                                        cursorBrush = SolidColor(colors.accent),
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+
+                                AnimatedVisibility(visible = isRecording) {
+                                    RecordingWaveStrip()
+                                }
+
+                                if (screenshotBadge != null) {
+                                    Spacer(Modifier.height(8.dp))
+                                    StatusTag(text = "📎 $screenshotBadge", bg = colors.successSoft, fg = colors.success)
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+
+                        // Clean Bottom Action Row: Quiet Tool Pills + Single Primary 3D Save CTA
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(Icons.Default.Check, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (captureKind == "bug") "保存 Bug 卡片（保留原图）"
-                                else if (captureKind == "todo") "保存并直接生成待办"
-                                else "保存到收件箱 Inbox",
-                                fontWeight = FontWeight.ExtraBold,
-                            )
+                            KumepoQuietButton(
+                                onClick = { isRecording = !isRecording },
+                                containerColor = if (isRecording) colors.coralSoft else colors.surface,
+                                contentColor = if (isRecording) colors.coral else colors.inkPrimary,
+                                borderColor = if (isRecording) colors.coral else colors.hairline,
+                            ) {
+                                Icon(Icons.Default.Mic, contentDescription = "离线录音", modifier = Modifier.size(19.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (isRecording) "停止" else "语音", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+
+                            KumepoQuietButton(
+                                onClick = {
+                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                },
+                                containerColor = colors.surface,
+                                contentColor = colors.inkPrimary,
+                                borderColor = colors.hairline,
+                            ) {
+                                Icon(Icons.Default.Image, contentDescription = "添加截图", modifier = Modifier.size(19.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("截图", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+
+                            KumepoPrimaryButton(
+                                onClick = {
+                                    if (draftCaptureText.isNotBlank() || screenshotBadge != null) {
+                                        val textToSave = draftCaptureText.trim().ifBlank { screenshotBadge ?: "语音/截图记录" }
+                                        val item = LocalCaptureItem(
+                                            sourceType = if (screenshotBadge != null) "image" else if (isRecording) "voice" else "text",
+                                            intentKind = captureKind,
+                                            originalText = textToSave,
+                                            asrStatus = if (isRecording) "saved" else null,
+                                        )
+                                        db.saveCaptureItem(item)
+                                        items.add(0, item)
+                                        if (captureKind == "todo") {
+                                            val task = LocalTask(
+                                                title = textToSave.take(80),
+                                                priority = "medium",
+                                                allDayDate = "今天",
+                                            )
+                                            db.upsertTaskAndEnqueueOutbox(task, "create")
+                                            tasks.add(0, task)
+                                        }
+                                        draftCaptureText = ""
+                                        screenshotBadge = null
+                                        isRecording = false
+                                        navController.popBackStack()
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (captureKind == "todo") "保存待办" else "保存",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                )
+                            }
                         }
                     }
                 }
@@ -578,82 +571,66 @@ fun KumepoAndroidApp(
                 // INBOX SCREEN
                 composable("inbox") {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                        contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                        contentPadding = PaddingValues(top = 18.dp, bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                Column {
-                                    Text("收件箱 Inbox", fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, color = colors.textPrimary)
-                                    Text("所有原始灵感、语音转写与截图均独立保存", fontSize = 13.sp, color = colors.textSecondary)
-                                }
-                                MacaronPill(text = "${items.size} 条", bg = colors.accentYellow, fg = colors.accentYellowText)
+                            Column {
+                                Text("收件箱", fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, color = colors.inkPrimary)
+                                Spacer(Modifier.height(2.dp))
+                                Text("原始文字、语音转写与截图安全暂存于此", fontSize = 13.5.sp, color = colors.inkSecondary)
                             }
                         }
 
                         if (items.isEmpty()) {
                             item {
-                                Card(
-                                    shape = KumepoCardShape,
-                                    colors = CardDefaults.cardColors(containerColor = colors.surfaceCard),
-                                    border = BorderStroke(2.dp, colors.borderDefault),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
+                                KumepoCard(Modifier.fillMaxWidth()) {
                                     Column(
-                                        modifier = Modifier.fillMaxWidth().padding(28.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(32.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
-                                        PepoMascot(state = PepoState.ORGANIZING, size = 88.dp)
-                                        Spacer(Modifier.height(10.dp))
-                                        Text("收件箱还是空的", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                                        Text("点击底部中央紫色 + 按钮随手记录文字、语音或 Bug 截图。", color = colors.textSecondary, fontSize = 13.sp)
+                                        PepoMascot(state = PepoState.IDLE, size = 76.dp, badgeBg = colors.accentSoft)
+                                        Spacer(Modifier.height(12.dp))
+                                        Text("收件箱很清爽", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = colors.inkPrimary)
+                                        Spacer(Modifier.height(4.dp))
+                                        Text("点击底部中央 + 按钮随手记录灵感或 Bug 截图", fontSize = 13.sp, color = colors.inkSecondary)
                                     }
                                 }
                             }
                         } else {
                             items(items, key = { it.id }) { item ->
-                                Card(
-                                    shape = KumepoCardShape,
-                                    colors = CardDefaults.cardColors(containerColor = colors.surfaceCard),
-                                    border = BorderStroke(2.dp, colors.borderDefault),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
+                                KumepoCard(Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp)) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MacaronPill(text = item.sourceType.uppercase(), bg = colors.accentYellow, fg = colors.accentYellowText)
-                                            MacaronPill(text = item.intentKind, bg = colors.accentBlue, fg = colors.accentBlueText)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            StatusTag(
+                                                text = if (item.sourceType == "voice") "语音转写" else if (item.sourceType == "image") "截图" else "记录",
+                                                bg = colors.accentSoft,
+                                                fg = colors.accent,
+                                            )
+                                            Spacer(Modifier.weight(1f))
+                                            Text("转成待办 →", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = colors.accent, modifier = Modifier.clickable {
+                                                val t = LocalTask(
+                                                    title = item.originalText.take(72),
+                                                    description = item.originalText,
+                                                    priority = "medium",
+                                                    allDayDate = "今天",
+                                                )
+                                                db.upsertTaskAndEnqueueOutbox(t, "create")
+                                                tasks.add(0, t)
+                                                navController.navigate("today")
+                                            })
                                         }
-                                        Spacer(Modifier.height(8.dp))
+                                        Spacer(Modifier.height(10.dp))
                                         Text(
                                             text = item.editedTranscript ?: item.machineTranscript ?: item.originalText,
-                                            color = colors.textPrimary,
+                                            color = colors.inkPrimary,
                                             fontSize = 15.sp,
+                                            lineHeight = 22.sp,
                                         )
-                                        Spacer(Modifier.height(10.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            KumepoTactileButton(
-                                                onClick = {
-                                                    val t = LocalTask(
-                                                        title = item.originalText.take(72),
-                                                        description = item.originalText,
-                                                        priority = "medium",
-                                                        allDayDate = "今天",
-                                                    )
-                                                    db.upsertTaskAndEnqueueOutbox(t, "create")
-                                                    tasks.add(0, t)
-                                                    navController.navigate("today")
-                                                },
-                                                containerColor = colors.accentGreen,
-                                                depthColor = Color(0xFF85C49A),
-                                                contentColor = colors.accentGreenText,
-                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                            ) {
-                                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("转为 Todo", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                            }
-                                        }
                                     }
                                 }
                             }
@@ -661,12 +638,12 @@ fun KumepoAndroidApp(
                     }
                 }
 
-                // AGENT HUB SCREEN (Lody / Paseo-inspired Pro Agent Stream, Diff & Approval)
+                // AGENT HUB SCREEN (Crisp Lody/Paseo Pro Layout)
                 composable("agents") {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                        contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                        contentPadding = PaddingValues(top = 18.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item {
                             Row(
@@ -675,210 +652,264 @@ fun KumepoAndroidApp(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column {
-                                    Text("Kumepo Hub", fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, color = colors.textPrimary)
-                                    Text("远程控制你电脑上的 Coding Agent", fontSize = 13.sp, color = colors.textSecondary)
+                                    Text("Agent", fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, color = colors.inkPrimary)
+                                    Text("在授权电脑的 Git Worktree 安全执行", fontSize = 13.sp, color = colors.inkSecondary)
                                 }
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = colors.surfaceCard,
-                                    border = BorderStroke(1.5.dp, colors.borderDefault),
-                                    modifier = Modifier.clickable { highDensityLogs = !highDensityLogs },
+                                KumepoQuietButton(
+                                    onClick = { highDensityLogs = !highDensityLogs },
+                                    containerColor = colors.surface,
+                                    borderColor = colors.hairline,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 ) {
-                                    Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(15.dp), tint = colors.brandStrong)
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(if (highDensityLogs) "标准密度" else "高密度 Diff", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
+                                    Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.accent)
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(if (highDensityLogs) "标准" else "高密度", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
 
-                        // Runner Status Card
+                        // Compact Runner Status Card
                         item {
-                            Card(
-                                shape = KumepoCardShape,
-                                colors = CardDefaults.cardColors(containerColor = colors.surfaceCard),
-                                border = BorderStroke(2.dp, colors.borderDefault),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
+                            KumepoCard(Modifier.fillMaxWidth()) {
                                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     PepoMascot(
                                         state = if (demoApprovalStatus == "pending") PepoState.APPROVAL else PepoState.CODING,
-                                        size = 72.dp,
+                                        size = 56.dp,
+                                        badgeBg = colors.accentSoft,
                                     )
-                                    Spacer(Modifier.width(12.dp))
+                                    Spacer(Modifier.width(14.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text("本地 Runner 连接", fontWeight = FontWeight.ExtraBold)
-                                            MacaronPill(text = "未配对 · UI 预览", bg = colors.accentYellow, fg = colors.accentYellowText)
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text("Kumepo Runner", fontWeight = FontWeight.Bold, fontSize = 15.5.sp, color = colors.inkPrimary)
+                                            StatusTag(text = "未配对 · 样式预览", bg = colors.amberSoft, fg = colors.amber)
                                         }
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            "Cloudflare 仅做免费中继；全部代码写入与测试均在授权电脑的 Git Worktree 执行。",
-                                            fontSize = 12.sp,
-                                            color = colors.textSecondary,
+                                            "支持 ACP · Codex · Claude Code · OpenCode",
+                                            fontSize = 12.5.sp,
+                                            color = colors.inkSecondary,
                                         )
-                                        Spacer(Modifier.height(8.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            MacaronPill(text = "ACP", bg = colors.accentBlue, fg = colors.accentBlueText)
-                                            MacaronPill(text = "Codex", bg = colors.accentGreen, fg = colors.accentGreenText)
-                                            MacaronPill(text = "Claude Code", bg = colors.brandPrimary, fg = Color(0xFF251C3A))
-                                        }
                                     }
                                 }
                             }
                         }
 
-                        // Clearly Labeled Approval Card Preview (Section 12.6 & Rule 4)
+                        // Clean Monospace Code Diff & Approval Card (No garish red outer box!)
                         item {
-                            Card(
-                                shape = KumepoCardShape,
-                                colors = CardDefaults.cardColors(containerColor = colors.surfaceCard),
-                                border = BorderStroke(2.dp, if (demoApprovalStatus == "pending") colors.dangerStrong else colors.borderDefault),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
+                            KumepoCard(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Icon(Icons.Default.Shield, contentDescription = null, tint = colors.dangerStrong, modifier = Modifier.size(18.dp))
-                                        Text("工具审批预览 [UI 样式样例]", fontWeight = FontWeight.ExtraBold)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    when (demoApprovalStatus) {
+                                                        "approved" -> colors.success
+                                                        "denied" -> colors.danger
+                                                        else -> colors.coral
+                                                    },
+                                                ),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = "工具审批 · KumepoInputBar.kt",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.5.sp,
+                                            color = colors.inkPrimary,
+                                        )
                                         Spacer(Modifier.weight(1f))
-                                        MacaronPill(
+                                        StatusTag(
                                             text = when (demoApprovalStatus) {
                                                 "approved" -> "已批准"
                                                 "denied" -> "已拒绝"
-                                                else -> "待审批"
+                                                else -> "样例待审批"
                                             },
-                                            bg = if (demoApprovalStatus == "approved") colors.accentGreen else colors.accentPeach,
-                                            fg = if (demoApprovalStatus == "approved") colors.accentGreenText else colors.accentPeachText,
+                                            bg = when (demoApprovalStatus) {
+                                                "approved" -> colors.successSoft
+                                                "denied" -> colors.dangerSoft
+                                                else -> colors.coralSoft
+                                            },
+                                            fg = when (demoApprovalStatus) {
+                                                "approved" -> colors.success
+                                                "denied" -> colors.danger
+                                                else -> colors.coral
+                                            },
                                         )
                                     }
-                                    Spacer(Modifier.height(8.dp))
-                                    Text("Tool: fs/write_text_file · Risk: medium · Worktree: kumepo/run_demo", fontSize = 12.sp, color = colors.textSecondary)
-                                    Spacer(Modifier.height(8.dp))
-                                    // Crisp Monospace Diff Preview (Zero cartoon obstruction!)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "fs/write_text_file · worktree kumepo/run_demo · +3 -1",
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = colors.inkTertiary,
+                                    )
+                                    Spacer(Modifier.height(12.dp))
+
+                                    // Clean Deep Code Surface with Subtle Line Highlights
                                     Surface(
                                         color = colors.surfaceCode,
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        Column(Modifier.padding(12.dp)) {
-                                            val fontSize = if (highDensityLogs) 11.sp else 12.5.sp
-                                            Text("@@ -18,4 +18,6 @@ KumepoInputBar.kt", color = Color(0xFFA8D5EF), fontFamily = FontFamily.Monospace, fontSize = fontSize)
-                                            Text("-  Modifier.fillMaxWidth()", color = Color(0xFFFFB0B8), fontFamily = FontFamily.Monospace, fontSize = fontSize)
-                                            Text("+  Modifier.fillMaxWidth()", color = Color(0xFFA9E8BF), fontFamily = FontFamily.Monospace, fontSize = fontSize)
-                                            Text("+      .imePadding()", color = Color(0xFFA9E8BF), fontFamily = FontFamily.Monospace, fontSize = fontSize)
-                                            Text("+      .navigationBarsPadding()", color = Color(0xFFA9E8BF), fontFamily = FontFamily.Monospace, fontSize = fontSize)
+                                        val codeSp = if (highDensityLogs) 11.sp else 12.5.sp
+                                        Column(Modifier.padding(vertical = 10.dp)) {
+                                            Text(
+                                                "@@ -18,4 +18,6 @@ KumepoInputBar.kt",
+                                                color = Color(0xFF7CBDF8),
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = codeSp,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                                            )
+                                            DiffLine("-  Modifier.fillMaxWidth()", colors.diffDelBg, colors.diffDelFg, codeSp)
+                                            DiffLine("+  Modifier.fillMaxWidth()", colors.diffAddBg, colors.diffAddFg, codeSp)
+                                            DiffLine("+      .imePadding()", colors.diffAddBg, colors.diffAddFg, codeSp)
+                                            DiffLine("+      .navigationBarsPadding()", colors.diffAddBg, colors.diffAddFg, codeSp)
                                         }
                                     }
-                                    Spacer(Modifier.height(10.dp))
+
+                                    Spacer(Modifier.height(14.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                        KumepoTactileButton(
-                                            onClick = { demoApprovalStatus = "approved" },
-                                            containerColor = colors.accentGreen,
-                                            depthColor = Color(0xFF85C49A),
-                                            contentColor = colors.accentGreenText,
-                                            modifier = Modifier.weight(1f),
-                                        ) {
-                                            Text("仅本次批准", fontWeight = FontWeight.Bold)
-                                        }
-                                        KumepoTactileButton(
+                                        KumepoQuietButton(
                                             onClick = { demoApprovalStatus = "denied" },
-                                            containerColor = colors.dangerStrong,
-                                            depthColor = colors.dangerDepth,
-                                            contentColor = Color.White,
+                                            containerColor = colors.surfaceMuted,
+                                            contentColor = colors.danger,
                                             modifier = Modifier.weight(1f),
                                         ) {
-                                            Text("拒绝执行", fontWeight = FontWeight.Bold)
+                                            Text("拒绝", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        }
+                                        KumepoPrimaryButton(
+                                            onClick = { demoApprovalStatus = "approved" },
+                                            modifier = Modifier.weight(1.6f),
+                                        ) {
+                                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(17.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("批准本次变更", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // Real Pairing Command Card
+                        // Compact Pairing Hint Card
                         item {
-                            Surface(
-                                color = colors.surfaceCode,
-                                shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(Modifier.padding(14.dp)) {
-                                    Text("电脑端配对真实 Runner：", color = Color(0xFFD8CEFA), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = "$ kumepo pair --url https://<your-worker>.workers.dev --code <CODE>\n$ kumepo projects add --project-id <ID> --path /path/to/repo\n$ kumepo start",
-                                        color = Color(0xFFECE9F6),
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.5.sp,
-                                    )
+                            KumepoCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text("连接你的电脑 Runner", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = colors.inkPrimary)
+                                    Spacer(Modifier.height(8.dp))
+                                    Surface(
+                                        color = colors.surfaceCode,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = "kumepo pair --url <URL> --code <CODE>\nkumepo start",
+                                            color = Color(0xFFDAD6EB),
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 18.sp,
+                                            modifier = Modifier.padding(12.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // SETTINGS SCREEN
+                // SETTINGS SCREEN (Clean Grouped Sections)
                 composable("settings") {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                        contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                        contentPadding = PaddingValues(top = 18.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         item {
-                            Text("设置 Settings", fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, color = colors.textPrimary)
+                            Text("设置", fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, color = colors.inkPrimary)
                         }
+
                         item {
-                            Card(shape = KumepoCardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceCard), border = BorderStroke(2.dp, colors.borderDefault)) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("外观与无障碍", fontWeight = FontWeight.ExtraBold)
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                        Text("深色模式 Dark Mode", modifier = Modifier.weight(1f))
-                                        Switch(checked = darkMode, onCheckedChange = { darkMode = it })
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                        Text("减少动态效果 Reduce Motion", modifier = Modifier.weight(1f))
-                                        Switch(checked = reduceMotion, onCheckedChange = { reduceMotion = it })
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                        Text("紧凑卡片模式", modifier = Modifier.weight(1f))
-                                        Switch(checked = compactMode, onCheckedChange = { compactMode = it })
-                                    }
+                            SectionLabel("外观与体验")
+                            Spacer(Modifier.height(6.dp))
+                            KumepoCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(horizontal = 16.dp)) {
+                                    SettingSwitchRow("深色模式", "护眼暗紫曜石主题", darkMode) { darkMode = it }
+                                    HorizontalDivider(color = colors.hairline)
+                                    SettingSwitchRow("紧凑列表", "隐藏副标题以展示更多待办", compactMode) { compactMode = it }
+                                    HorizontalDivider(color = colors.hairline)
+                                    SettingSwitchRow("减少动态效果", "关闭弹性按压与 Pepo 呼吸动效", reduceMotion) { reduceMotion = it }
                                 }
                             }
                         }
+
                         item {
-                            Card(shape = KumepoCardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceCard), border = BorderStroke(2.dp, colors.borderDefault)) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("自托管 Cloudflare Relay 地址", fontWeight = FontWeight.ExtraBold)
-                                    Text("不同实例 URL 拥有独立数据库与 Android Keystore 令牌隔离。", fontSize = 12.sp, color = colors.textSecondary)
-                                    OutlinedTextField(
-                                        value = backendUrlDraft,
-                                        onValueChange = { backendUrlDraft = it },
-                                        singleLine = true,
+                            SectionLabel("自托管 Cloudflare Relay")
+                            Spacer(Modifier.height(6.dp))
+                            KumepoCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text("后端实例地址", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = colors.inkPrimary)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("每个实例 URL 使用独立本地数据库与 Keystore 隔离。", fontSize = 12.sp, color = colors.inkSecondary)
+                                    Spacer(Modifier.height(10.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = colors.surfaceMuted,
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(14.dp),
-                                    )
-                                }
-                            }
-                        }
-                        item {
-                            Card(shape = KumepoCardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceCard), border = BorderStroke(2.dp, colors.borderDefault)) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("端侧离线语音模型 (whisper.cpp · SHA-256 校验)", fontWeight = FontWeight.ExtraBold)
-                                    WhisperModelManager.catalog.forEach { m ->
-                                        Text("• ${m.displayName} (~${m.approxSizeMb} MB)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                        Text("  ${m.languages} · ${m.license}", fontSize = 11.5.sp, color = colors.textSecondary)
+                                    ) {
+                                        BasicTextField(
+                                            value = backendUrlDraft,
+                                            onValueChange = { backendUrlDraft = it },
+                                            singleLine = true,
+                                            textStyle = TextStyle(fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = colors.inkPrimary),
+                                            cursorBrush = SolidColor(colors.accent),
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                                        )
                                     }
                                 }
                             }
                         }
+
                         item {
-                            Card(shape = KumepoCardShape, colors = CardDefaults.cardColors(containerColor = colors.surfaceCard), border = BorderStroke(2.dp, colors.borderDefault)) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("厂商智能助手能力协商（诚实状态）", fontWeight = FontWeight.ExtraBold)
-                                    OemAssistantRegistry.adapters.forEach { a ->
-                                        Text("• ${a.vendorName} ${a.assistantName} — ${a.status.name}", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                                        Text("  ${a.fallbackNote}", fontSize = 11.5.sp, color = colors.textSecondary)
+                            SectionLabel("端侧离线语音模型 (whisper.cpp)")
+                            Spacer(Modifier.height(6.dp))
+                            KumepoCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                    WhisperModelManager.catalog.forEachIndexed { idx, m ->
+                                        if (idx > 0) HorizontalDivider(color = colors.hairline)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(m.displayName, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = colors.inkPrimary)
+                                                Text("~${m.approxSizeMb} MB · ${m.languages} · SHA-256 校验", fontSize = 12.sp, color = colors.inkSecondary)
+                                            }
+                                            StatusTag(text = "MIT", bg = colors.surfaceMuted, fg = colors.inkSecondary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            SectionLabel("厂商智能助手能力状态")
+                            Spacer(Modifier.height(6.dp))
+                            KumepoCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                    OemAssistantRegistry.adapters.forEachIndexed { idx, a ->
+                                        if (idx > 0) HorizontalDivider(color = colors.hairline)
+                                        Column(Modifier.padding(vertical = 10.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text("${a.vendorName} ${a.assistantName}", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = colors.inkPrimary)
+                                                Spacer(Modifier.weight(1f))
+                                                StatusTag(text = "待厂商审核", bg = colors.surfaceMuted, fg = colors.inkSecondary)
+                                            }
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(a.fallbackNote, fontSize = 11.5.sp, color = colors.inkSecondary)
+                                        }
                                     }
                                 }
                             }
@@ -891,90 +922,436 @@ fun KumepoAndroidApp(
 }
 
 @Composable
-private fun KumepoFloatingBottomBar(
+private fun TodayScreen(
+    tasks: List<LocalTask>,
+    activeFilter: String,
+    pepoState: PepoState,
+    darkMode: Boolean,
+    compactMode: Boolean,
+    onSelectFilter: (String) -> Unit,
+    onToggleDark: () -> Unit,
+    onLoadDemo: () -> Unit,
+    onQuickCapture: (String) -> Unit,
+    onToggleTask: (LocalTask) -> Unit,
+    onOpenDetail: (LocalTask) -> Unit,
+) {
+    val colors = LocalKumepoColors.current
+    val activeCount = tasks.count { it.status != "done" }
+    val doneCount = tasks.count { it.status == "done" }
+    val visibleTasks = when (activeFilter) {
+        "open" -> tasks.filter { it.status != "done" }
+        "done" -> tasks.filter { it.status == "done" }
+        else -> tasks.sortedBy { it.status == "done" }
+    }
+    val todayLabel = remember {
+        val cal = java.util.Calendar.getInstance()
+        val month = cal.get(java.util.Calendar.MONTH) + 1
+        val day = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        val weekdays = arrayOf("日", "一", "二", "三", "四", "五", "六")
+        val weekday = weekdays[(cal.get(java.util.Calendar.DAY_OF_WEEK) - 1).coerceIn(0, 6)]
+        "${month}月${day}日 · 周$weekday"
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // 1. Clean Editorial Header (Date + Brand + Quiet Theme Toggle)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        text = todayLabel,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.inkTertiary,
+                    )
+                    Text(
+                        text = buildAnnotatedString {
+                            append("kumepo")
+                            withStyle(SpanStyle(color = colors.accent)) { append(".") }
+                        },
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 28.sp,
+                        color = colors.inkPrimary,
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.hairline),
+                    modifier = Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onToggleDark),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (darkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            contentDescription = "切换深浅模式",
+                            tint = colors.inkPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Compact, Cozy Pepo Companion Strip (Calm, Focused — Zero Redundant Clutter!)
+        item {
+            KumepoCard(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PepoMascot(state = pepoState, size = 56.dp, badgeBg = colors.accentSoft)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = when {
+                                tasks.isEmpty() -> "今天很轻松，随时记下灵感"
+                                activeCount == 0 -> "今天的事全部完成啦 ✨"
+                                else -> "还有 $activeCount 项待办，一步步来"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = colors.inkPrimary,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = if (tasks.isEmpty()) "支持离线语音、截图报 Bug 与远程 Agent"
+                            else "已完成 $doneCount / ${tasks.size} · 本地离线优先",
+                            fontSize = 12.5.sp,
+                            color = colors.inkSecondary,
+                        )
+                    }
+                    // Quick Voice Shortcut Circle inside greeting strip (clean & quiet)
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.accentSoft,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .clickable { onQuickCapture("idea") },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Mic, contentDescription = "语音速记", tint = colors.accent, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Minimalist Segmented Filter Pills + Bug Quick Action
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(
+                    "all" to "全部 (${tasks.size})",
+                    "open" to "待办 ($activeCount)",
+                    "done" to "已完成 ($doneCount)",
+                ).forEach { (key, label) ->
+                    val selected = activeFilter == key
+                    Surface(
+                        shape = KumepoPillShape,
+                        color = if (selected) colors.inkPrimary else colors.surface,
+                        border = if (selected) null else BorderStroke(1.dp, colors.hairline),
+                        modifier = Modifier.clip(KumepoPillShape).clickable { onSelectFilter(key) },
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) colors.canvas else colors.inkSecondary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+                Surface(
+                    shape = KumepoPillShape,
+                    color = colors.coralSoft,
+                    modifier = Modifier.clip(KumepoPillShape).clickable { onQuickCapture("bug") },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Icon(Icons.Default.BugReport, contentDescription = null, tint = colors.coral, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("报 Bug", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.coral)
+                    }
+                }
+            }
+        }
+
+        // 4. Clean Task Cards (Things 3 Rhythm — No Full-Card Green Flood!)
+        if (visibleTasks.isEmpty()) {
+            item {
+                KumepoCard(Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = if (tasks.isEmpty()) "还没有待办卡片" else "该筛选下暂无任务",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            color = colors.inkPrimary,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "点底部中央 + 按钮记录第一条，或先载入标注示例体验完整交互。",
+                            fontSize = 13.sp,
+                            color = colors.inkSecondary,
+                        )
+                        if (tasks.isEmpty()) {
+                            Spacer(Modifier.height(16.dp))
+                            KumepoPrimaryButton(onClick = onLoadDemo) {
+                                Text("加载示例卡片 [Demo]", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            items(visibleTasks, key = { it.id }) { task ->
+                val done = task.status == "done"
+                val checkBg by animateColorAsState(
+                    targetValue = if (done) colors.accent else Color.Transparent,
+                    label = "chk_bg",
+                )
+                val checkBorder by animateColorAsState(
+                    targetValue = if (done) colors.accent else colors.hairlineStrong,
+                    label = "chk_bd",
+                )
+
+                KumepoCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = if (done) colors.surfaceMuted else colors.surface,
+                    onClick = { onOpenDetail(task) },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = if (compactMode) 12.dp else 15.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        // Clean Circular Checkbox
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 1.dp)
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(checkBg)
+                                .border(2.dp, checkBorder, CircleShape)
+                                .clickable { onToggleTask(task) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (done) {
+                                Icon(Icons.Default.Check, contentDescription = "已完成", tint = colors.onAccent, modifier = Modifier.size(14.dp))
+                            }
+                        }
+
+                        Spacer(Modifier.width(13.dp))
+
+                        Column(Modifier.weight(1f).alpha(if (done) 0.55f else 1f)) {
+                            Text(
+                                text = task.title,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.5.sp,
+                                lineHeight = 22.sp,
+                                color = colors.inkPrimary,
+                                textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
+                            )
+                            if (!compactMode && task.description.isNotBlank()) {
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = task.description,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                    color = colors.inkSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                if (!task.allDayDate.isNullOrBlank()) {
+                                    Text(task.allDayDate, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.inkTertiary)
+                                }
+                                if (task.priority != "none") {
+                                    val (dotColor, label) = when (task.priority) {
+                                        "high", "urgent" -> colors.coral to "高优先级"
+                                        "medium" -> colors.accent to "中优先级"
+                                        else -> colors.sky to "低优先级"
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
+                                        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.inkSecondary)
+                                    }
+                                }
+                            }
+                        }
+
+                        Icon(
+                            Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = colors.inkTertiary,
+                            modifier = Modifier.size(18.dp).padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KumepoBottomBar(
     currentRoute: String,
+    inboxBadge: Int,
     onNavigate: (String) -> Unit,
     onQuickCapture: () -> Unit,
 ) {
     val colors = LocalKumepoColors.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
+    Surface(
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.hairline),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = colors.surfaceCard,
-            border = BorderStroke(2.dp, colors.borderDefault),
-            shadowElevation = 2.dp,
-            modifier = Modifier.fillMaxWidth(),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically,
+            BottomTabItem("今天", Icons.Default.Today, currentRoute == "today") { onNavigate("today") }
+            BottomTabItem(
+                label = if (inboxBadge > 0) "收件箱" else "收件箱",
+                icon = Icons.Default.Inbox,
+                selected = currentRoute == "inbox",
+                showDot = inboxBadge > 0,
+            ) { onNavigate("inbox") }
+
+            // Signature Hero Tactile 3D Button (The ONLY 3D button in the chrome — focused & iconic!)
+            KumepoPrimaryButton(
+                onClick = onQuickCapture,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
             ) {
-                BottomNavTab("今天", Icons.Default.Today, currentRoute == "today") { onNavigate("today") }
-                BottomNavTab("收件箱", Icons.Default.Inbox, currentRoute == "inbox") { onNavigate("inbox") }
-
-                // Center Chunky Duolingo-Style Tactile Quick-Capture Button
-                KumepoTactileButton(
-                    onClick = onQuickCapture,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "快速记录", modifier = Modifier.size(22.dp))
-                }
-
-                BottomNavTab("Agent", Icons.Default.Memory, currentRoute == "agents") { onNavigate("agents") }
-                BottomNavTab("设置", Icons.Default.Settings, currentRoute == "settings") { onNavigate("settings") }
+                Icon(Icons.Default.Add, contentDescription = "快速记录", modifier = Modifier.size(22.dp))
             }
+
+            BottomTabItem("Agent", Icons.Default.Memory, currentRoute == "agents") { onNavigate("agents") }
+            BottomTabItem("设置", Icons.Default.Settings, currentRoute == "settings") { onNavigate("settings") }
         }
     }
 }
 
 @Composable
-private fun BottomNavTab(
+private fun BottomTabItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    showDot: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = LocalKumepoColors.current
-    val tint = if (selected) colors.brandStrong else colors.textSecondary
+    val tint = if (selected) colors.accent else colors.inkTertiary
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .defaultMinSize(minWidth = 54.dp, minHeight = 48.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) colors.brandPrimary.copy(alpha = 0.22f) else Color.Transparent)
+            .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
-        Text(label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold, color = tint)
+        Box {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+            if (showDot && !selected) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(colors.coral),
+                )
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = tint)
     }
 }
 
 @Composable
-private fun MacaronPill(text: String, bg: Color, fg: Color) {
-    Surface(shape = RoundedCornerShape(12.dp), color = bg) {
+private fun StatusTag(text: String, bg: Color, fg: Color) {
+    Surface(shape = RoundedCornerShape(8.dp), color = bg) {
         Text(
             text = text,
             color = fg,
             fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )
     }
 }
 
 @Composable
-private fun RecordingWaveformBanner() {
+private fun DiffLine(text: String, bg: Color, fg: Color, size: androidx.compose.ui.unit.TextUnit) {
+    Text(
+        text = text,
+        color = fg,
+        fontFamily = FontFamily.Monospace,
+        fontSize = size,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(bg)
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    val colors = LocalKumepoColors.current
+    Text(
+        text = text,
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = colors.inkTertiary,
+        modifier = Modifier.padding(start = 4.dp),
+    )
+}
+
+@Composable
+private fun SettingSwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = LocalKumepoColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = colors.inkPrimary)
+            Text(subtitle, fontSize = 12.sp, color = colors.inkSecondary)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun RecordingWaveStrip() {
     val colors = LocalKumepoColors.current
     val transition = rememberInfiniteTransition(label = "wave")
     val pulse by transition.animateFloat(
@@ -985,273 +1362,21 @@ private fun RecordingWaveformBanner() {
     )
     Spacer(Modifier.height(10.dp))
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.accentPeach,
+        shape = RoundedCornerShape(12.dp),
+        color = colors.coralSoft,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(colors.dangerStrong))
-            Text("录音中 · 16 kHz PCM 本地安全保存", color = colors.accentPeachText, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+            Box(Modifier.size(8.dp).clip(CircleShape).background(colors.coral))
+            Text("离线录音中 · 16 kHz PCM", color = colors.coral, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
             Spacer(Modifier.weight(1f))
             listOf(0.6f, 1.0f, 0.75f, 0.9f, 0.5f).forEachIndexed { idx, base ->
-                val h = (10f + 16f * base * if (idx % 2 == 0) pulse else (1.35f - pulse)).dp
-                Box(Modifier.width(4.dp).height(h).clip(RoundedCornerShape(3.dp)).background(colors.accentPeachText))
-            }
-        }
-    }
-}
-
-@Composable
-private fun TodayScreenContent(
-    tasks: List<LocalTask>,
-    inboxCount: Int,
-    pepoState: PepoState,
-    darkMode: Boolean,
-    compactMode: Boolean,
-    onToggleDark: () -> Unit,
-    onToggleCompact: () -> Unit,
-    onQuickVoice: () -> Unit,
-    onQuickBug: () -> Unit,
-    onLoadDemo: () -> Unit,
-    onAddTask: (String, String) -> Unit,
-    onToggleTask: (LocalTask) -> Unit,
-    onOpenDetail: (LocalTask) -> Unit,
-) {
-    val colors = LocalKumepoColors.current
-    var quickTitle by rememberSaveable { mutableStateOf("") }
-    val pendingCount = tasks.count { it.status != "done" }
-    val doneCount = tasks.count { it.status == "done" }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Brand Lockup Header
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = buildAnnotatedString {
-                            append("kumepo")
-                            withStyle(SpanStyle(color = colors.brandStrong)) { append(".") }
-                        },
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 27.sp,
-                        color = colors.textPrimary,
-                    )
-                    MacaronPill(text = "本地优先", bg = colors.accentGreen, fg = colors.accentGreenText)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onToggleCompact) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = "切换视图密度", tint = colors.brandStrong)
-                    }
-                    IconButton(onClick = onToggleDark) {
-                        Icon(
-                            if (darkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
-                            contentDescription = "切换深浅模式",
-                            tint = colors.textPrimary,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Cozy Pepo Hero Card
-        item {
-            Card(
-                shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = colors.surfaceCard),
-                border = BorderStroke(2.dp, colors.borderDefault),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PepoMascot(state = pepoState, size = 78.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Pepo · ${pepoState.labelZh}", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = colors.textPrimary)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "让每一个小小的灵感，都有发生的可能。",
-                                fontSize = 12.5.sp,
-                                color = colors.textSecondary,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                MacaronPill(text = "待办 $pendingCount", bg = colors.accentBlue, fg = colors.accentBlueText)
-                                MacaronPill(text = "完成 $doneCount", bg = colors.accentGreen, fg = colors.accentGreenText)
-                                MacaronPill(text = "收件箱 $inboxCount", bg = colors.accentYellow, fg = colors.accentYellowText)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        KumepoTactileButton(
-                            onClick = onQuickVoice,
-                            containerColor = colors.brandPrimary,
-                            depthColor = colors.brandPrimaryDepth,
-                            contentColor = Color(0xFF251C3A),
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        ) {
-                            Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("语音速记", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp)
-                        }
-                        KumepoTactileButton(
-                            onClick = onQuickBug,
-                            containerColor = colors.accentPeach,
-                            depthColor = Color(0xFFDC9B7F),
-                            contentColor = colors.accentPeachText,
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        ) {
-                            Icon(Icons.Default.BugReport, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("截图报 Bug", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Quick Inline Todo Composer
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = quickTitle,
-                    onValueChange = { quickTitle = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("快速添加一条今天的待办…") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = colors.surfaceCard,
-                        unfocusedContainerColor = colors.surfaceCard,
-                        focusedBorderColor = colors.brandStrong,
-                        unfocusedBorderColor = colors.borderDefault,
-                    ),
-                )
-                KumepoTactileButton(
-                    onClick = {
-                        if (quickTitle.isNotBlank()) {
-                            onAddTask(quickTitle.trim(), "medium")
-                            quickTitle = ""
-                        }
-                    },
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "添加")
-                }
-            }
-        }
-
-        if (tasks.isEmpty()) {
-            item {
-                Card(
-                    shape = KumepoCardShape,
-                    colors = CardDefaults.cardColors(containerColor = colors.surfaceCard),
-                    border = BorderStroke(2.dp, colors.borderDefault),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text("今天还没有待办卡片", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                        Spacer(Modifier.height(4.dp))
-                        Text("在上方直接输入添加，或点击下方按钮加载带标注的示例体验卡片。", fontSize = 12.5.sp, color = colors.textSecondary)
-                        Spacer(Modifier.height(14.dp))
-                        KumepoTactileButton(
-                            onClick = onLoadDemo,
-                            containerColor = colors.accentYellow,
-                            depthColor = Color(0xFFD9BF66),
-                            contentColor = colors.accentYellowText,
-                        ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("加载示例体验卡片 [Demo]", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        } else {
-            items(tasks, key = { it.id }) { task ->
-                val done = task.status == "done"
-                val cardBg by animateColorAsState(
-                    targetValue = if (done) colors.accentGreen else colors.surfaceCard,
-                    label = "task_bg",
-                )
-                Card(
-                    shape = RoundedCornerShape(if (compactMode) 18.dp else 22.dp),
-                    colors = CardDefaults.cardColors(containerColor = cardBg),
-                    border = BorderStroke(2.dp, if (done) Color(0xFF85C49A) else colors.borderDefault),
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenDetail(task) },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = if (compactMode) 10.dp else 14.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        // Squishy Custom Tactile Checkbox
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(26.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (done) colors.brandStrong else colors.bgBase)
-                                .border(2.5.dp, colors.brandStrong, RoundedCornerShape(9.dp))
-                                .clickable { onToggleTask(task) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (done) {
-                                Icon(Icons.Default.Check, contentDescription = "已完成", tint = Color.White, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = task.title,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = colors.textPrimary,
-                                textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None,
-                            )
-                            if (!compactMode && task.description.isNotBlank()) {
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    text = task.description,
-                                    fontSize = 12.5.sp,
-                                    color = colors.textSecondary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (!task.allDayDate.isNullOrBlank()) {
-                                    MacaronPill(text = task.allDayDate, bg = colors.accentBlue, fg = colors.accentBlueText)
-                                }
-                                if (task.priority != "none") {
-                                    val (pBg, pFg, pLabel) = when (task.priority) {
-                                        "high", "urgent" -> Triple(colors.accentPeach, colors.accentPeachText, "高优先")
-                                        "medium" -> Triple(colors.brandPrimary.copy(alpha = 0.55f), Color(0xFF251C3A), "中优先")
-                                        else -> Triple(colors.accentYellow, colors.accentYellowText, "低优先")
-                                    }
-                                    MacaronPill(text = pLabel, bg = pBg, fg = pFg)
-                                }
-                            }
-                        }
-                    }
-                }
+                val h = (8f + 14f * base * if (idx % 2 == 0) pulse else (1.35f - pulse)).dp
+                Box(Modifier.width(3.dp).height(h).clip(RoundedCornerShape(2.dp)).background(colors.coral))
             }
         }
     }
@@ -1264,37 +1389,37 @@ private fun TaskDetailScreen(
     onDispatchAgent: () -> Unit,
 ) {
     val colors = LocalKumepoColors.current
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp)) {
         if (onBack != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = colors.inkPrimary)
                 }
-                Text("卡片详情", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                Text("任务详情", fontWeight = FontWeight.Bold, fontSize = 19.sp, color = colors.inkPrimary)
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
         }
-        Card(
-            shape = KumepoCardShape,
-            colors = CardDefaults.cardColors(containerColor = colors.surfaceCard),
-            border = BorderStroke(2.dp, colors.borderDefault),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(18.dp)) {
-                Text(task.title, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = colors.textPrimary)
-                Spacer(Modifier.height(8.dp))
+        KumepoCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp)) {
+                Text(task.title, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp, color = colors.inkPrimary)
+                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MacaronPill(text = "状态: ${task.status}", bg = colors.accentBlue, fg = colors.accentBlueText)
-                    MacaronPill(text = "优先级: ${task.priority}", bg = colors.accentPeach, fg = colors.accentPeachText)
-                    MacaronPill(text = "v${task.version}", bg = colors.accentYellow, fg = colors.accentYellowText)
+                    StatusTag(text = task.status, bg = colors.accentSoft, fg = colors.accent)
+                    StatusTag(text = "优先级: ${task.priority}", bg = colors.surfaceMuted, fg = colors.inkSecondary)
+                    StatusTag(text = "v${task.version}", bg = colors.surfaceMuted, fg = colors.inkTertiary)
                 }
-                Spacer(Modifier.height(12.dp))
-                Text(task.description.ifBlank { "暂无详细描述。" }, color = colors.textSecondary, fontSize = 14.5.sp)
-                Spacer(Modifier.height(16.dp))
-                KumepoTactileButton(onClick = onDispatchAgent, modifier = Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = task.description.ifBlank { "暂无详细描述。" },
+                    color = colors.inkSecondary,
+                    fontSize = 14.5.sp,
+                    lineHeight = 22.sp,
+                )
+                Spacer(Modifier.height(20.dp))
+                KumepoPrimaryButton(onClick = onDispatchAgent, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("在 Kumepo Hub 中派发给电脑 Agent", fontWeight = FontWeight.Bold)
+                    Text("在 Agent Hub 中派发执行", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1302,22 +1427,18 @@ private fun TaskDetailScreen(
 }
 
 @Composable
-private fun EmptyDetailPlaceholder() {
+private fun EmptyDetailPane() {
     val colors = LocalKumepoColors.current
-    Card(
-        shape = KumepoCardShape,
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceCard),
-        border = BorderStroke(2.dp, colors.borderDefault),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    KumepoCard(Modifier.fillMaxWidth()) {
         Column(
-            Modifier.fillMaxWidth().padding(28.dp),
+            Modifier.fillMaxWidth().padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            PepoMascot(state = PepoState.IDLE, size = 88.dp)
-            Spacer(Modifier.height(10.dp))
-            Text("展开态双栏视图已就绪", fontWeight = FontWeight.ExtraBold)
-            Text("点击左侧任意任务卡片即可在右侧查看详情或派发 Agent。", color = colors.textSecondary, fontSize = 13.sp)
+            PepoMascot(state = PepoState.IDLE, size = 72.dp, badgeBg = colors.accentSoft)
+            Spacer(Modifier.height(12.dp))
+            Text("展开态双栏视图", fontWeight = FontWeight.Bold, color = colors.inkPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text("点击左侧任意任务卡片即可在右侧查看详情或派发 Agent。", color = colors.inkSecondary, fontSize = 13.sp)
         }
     }
 }

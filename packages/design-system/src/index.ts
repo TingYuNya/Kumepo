@@ -1,10 +1,11 @@
 /**
- * Kumepo Unified Design System Tokens
+ * Kumepo Unified Design System Tokens (v2 — Refined Editorial Macaron & Obsidian)
  *
- * Single source of truth for brand identity, light/dark color palettes,
- * typography, radii, spacing, motion curves, and tactile press feedback.
- * Shared across Web, Feedback, Desktop, Android (mirrored in ThemeTokens.kt),
- * and iOS (mirrored in KumepoTheme.swift).
+ * Follows a strict 60-30-10 color hierarchy:
+ * - 60% calm alabaster cream (#FAF7F2) / deep obsidian indigo (#14131B)
+ * - 30% pure white (#FFFFFF) / clean twilight card (#1E1D28) with 1px hairline borders
+ * - 10% signature Kumepo Periwinkle Violet (#6D4CE8 light / #987EFF dark)
+ * - Semantic colors used sparingly as crisp indicators (never muddy browns or full-card floods)
  */
 
 export const KUMEPO_BRAND = {
@@ -72,89 +73,89 @@ export interface ColorPalette {
 }
 
 export const LIGHT_PALETTE: ColorPalette = {
-  bgBase: "#FFF9F1",
-  bgSubtle: "#F6EFE4",
+  bgBase: "#FAF7F2",
+  bgSubtle: "#F3EFE8",
   surfaceCard: "#FFFFFF",
-  surfaceElevated: "#FFFDF9",
-  surfaceCode: "#1F1D2B",
-  brandPrimary: "#B7A5ED",
-  brandPrimaryDepth: "#927CD8",
-  brandStrong: "#6B50B0",
-  brandStrongDepth: "#4D358C",
+  surfaceElevated: "#FFFFFF",
+  surfaceCode: "#14131B",
+  brandPrimary: "#EFEAFF",
+  brandPrimaryDepth: "#D6C9FF",
+  brandStrong: "#6D4CE8",
+  brandStrongDepth: "#5133C4",
   brandOnStrong: "#FFFFFF",
-  accentBlue: "#A8D5EF",
-  accentBlueText: "#1C4F6E",
-  accentBlueDepth: "#76B4D8",
-  accentGreen: "#BDE5C9",
-  accentGreenText: "#1C5A34",
-  accentGreenDepth: "#85C49A",
-  accentPeach: "#F5C7B3",
-  accentPeachText: "#79351D",
-  accentPeachDepth: "#DC9B7F",
-  accentYellow: "#F7E5A5",
-  accentYellowText: "#664E09",
-  accentYellowDepth: "#D9BF66",
-  dangerSurface: "#FAD6D8",
-  dangerStrong: "#C63643",
-  dangerDepth: "#97232E",
-  dangerText: "#8C1F2A",
-  textPrimary: "#2E2B39",
-  textSecondary: "#625E70",
-  textMuted: "#7E788F",
-  borderDefault: "#E9E2EE",
-  borderStrong: "#D6CAE0",
-  diffAddBg: "#E6F6EC",
-  diffAddText: "#1A5D36",
-  diffDelBg: "#FCE8EA",
-  diffDelText: "#9E222E",
+  accentBlue: "#EAF3FC",
+  accentBlueText: "#235B8C",
+  accentBlueDepth: "#C4DFF7",
+  accentGreen: "#E8F6EE",
+  accentGreenText: "#1E6B43",
+  accentGreenDepth: "#BEE5CE",
+  accentPeach: "#FFF0EC",
+  accentPeachText: "#B54128",
+  accentPeachDepth: "#FAD3C8",
+  accentYellow: "#FDF5DF",
+  accentYellowText: "#8A5E0A",
+  accentYellowDepth: "#F5DF9F",
+  dangerSurface: "#FDECEC",
+  dangerStrong: "#D6404D",
+  dangerDepth: "#AB2A35",
+  dangerText: "#A82430",
+  textPrimary: "#1E1B2E",
+  textSecondary: "#615D73",
+  textMuted: "#8F8A9E",
+  borderDefault: "#ECE8DF",
+  borderStrong: "#DDD7CB",
+  diffAddBg: "#E8F7EE",
+  diffAddText: "#1B663E",
+  diffDelBg: "#FCEBEC",
+  diffDelText: "#A82430",
 };
 
 export const DARK_PALETTE: ColorPalette = {
-  bgBase: "#242330",
-  bgSubtle: "#1C1B26",
-  surfaceCard: "#2E2C3D",
-  surfaceElevated: "#37354A",
-  surfaceCode: "#171620",
-  brandPrimary: "#B7A5ED",
-  brandPrimaryDepth: "#8771CE",
-  brandStrong: "#9B82E8",
-  brandStrongDepth: "#6F55BF",
-  brandOnStrong: "#1B1726",
-  accentBlue: "#2A4354",
-  accentBlueText: "#B4DEF7",
-  accentBlueDepth: "#1E3240",
-  accentGreen: "#264735",
-  accentGreenText: "#C5EDD2",
-  accentGreenDepth: "#1B3326",
-  accentPeach: "#4E342D",
-  accentPeachText: "#FAD1BE",
-  accentPeachDepth: "#39241F",
-  accentYellow: "#4B4022",
-  accentYellowText: "#FAEAAD",
-  accentYellowDepth: "#362E18",
-  dangerSurface: "#4D282E",
-  dangerStrong: "#F0717C",
-  dangerDepth: "#BA4853",
-  dangerText: "#FFB3B9",
-  textPrimary: "#F7F4FA",
-  textSecondary: "#C4BED3",
-  textMuted: "#9891AA",
-  borderDefault: "#423F56",
-  borderStrong: "#565270",
-  diffAddBg: "#1F3B2C",
-  diffAddText: "#A9E8BF",
-  diffDelBg: "#452329",
-  diffDelText: "#FFB0B8",
+  bgBase: "#14131B",
+  bgSubtle: "#1A1924",
+  surfaceCard: "#1E1D29",
+  surfaceElevated: "#272536",
+  surfaceCode: "#0F0E15",
+  brandPrimary: "#2A2444",
+  brandPrimaryDepth: "#3D3366",
+  brandStrong: "#9B82FF",
+  brandStrongDepth: "#7053E3",
+  brandOnStrong: "#141024",
+  accentBlue: "#1C293B",
+  accentBlueText: "#8BC5FA",
+  accentBlueDepth: "#273A54",
+  accentGreen: "#172E23",
+  accentGreenText: "#6EE0A1",
+  accentGreenDepth: "#214232",
+  accentPeach: "#321E22",
+  accentPeachText: "#FF9985",
+  accentPeachDepth: "#4A2C32",
+  accentYellow: "#302819",
+  accentYellowText: "#F8CE70",
+  accentYellowDepth: "#473B24",
+  dangerSurface: "#361D22",
+  dangerStrong: "#F26D7A",
+  dangerDepth: "#C44552",
+  dangerText: "#FFA8B1",
+  textPrimary: "#F4F2FA",
+  textSecondary: "#A5A0B8",
+  textMuted: "#736E87",
+  borderDefault: "#2B293B",
+  borderStrong: "#3C3952",
+  diffAddBg: "#152B21",
+  diffAddText: "#7CE6AB",
+  diffDelBg: "#331B20",
+  diffDelText: "#FF9CA6",
 };
 
 export const KUMEPO_RADII = {
-  card: 24,
-  cardCompact: 18,
-  button: 20,
+  card: 22,
+  cardCompact: 16,
+  button: 16,
   pill: 9999,
   sheet: 28,
   input: 16,
-  badge: 12,
+  badge: 10,
   code: 16,
 } as const;
 
@@ -184,17 +185,13 @@ export const KUMEPO_MOTION = {
 
 export const KUMEPO_TYPOGRAPHY = {
   fontSans:
-    '"Nunito", "Quicksand", "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei UI", ui-rounded, system-ui, -apple-system, sans-serif',
+    '"Inter", "Nunito", "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif',
   fontDisplay:
-    '"Fredoka", "Nunito", "PingFang SC", "HarmonyOS Sans SC", ui-rounded, system-ui, sans-serif',
+    '"Plus Jakarta Sans", "Nunito", "PingFang SC", ui-rounded, system-ui, sans-serif',
   fontMono:
     '"JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
 } as const;
 
-/**
- * Relative luminance & WCAG 2.1 contrast calculation helper
- * used in automated design-system accessibility tests.
- */
 export function hexToRelativeLuminance(hex: string): number {
   const cleaned = hex.replace("#", "");
   const r = parseInt(cleaned.slice(0, 2), 16) / 255;
