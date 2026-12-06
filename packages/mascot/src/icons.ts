@@ -100,28 +100,17 @@ export function renderKumepoIconSvg(name: KumepoIconName, options: KumepoIconOpt
       break;
 
     case "nav-me":
+      // Faithful miniature of the user's official Pepo V2 hibernating bear silhouette (1536 -> 32 scale)
       body = `
-  <!-- Round bear ears -->
-  <circle cx="9.2" cy="9.4" r="4.8" fill="${furShade}" />
-  <circle cx="9.2" cy="9.4" r="4.1" fill="${fur}" />
-  <circle cx="9.4" cy="9.6" r="2.2" fill="${earInner}" />
-  <circle cx="22.8" cy="9.4" r="4.8" fill="${furShade}" />
-  <circle cx="22.8" cy="9.4" r="4.1" fill="${fur}" />
-  <circle cx="22.6" cy="9.6" r="2.2" fill="${earInner}" />
-  <!-- Squishy bear head -->
-  <rect x="5" y="8.4" width="22" height="19.6" rx="9.8" fill="${fur}" />
-  <!-- Warm snout pad -->
-  <ellipse cx="16" cy="21.4" rx="5.5" ry="4" fill="${active ? cream : softFill}" />
-  <!-- Soft cheeks -->
-  <ellipse cx="9.2" cy="20.2" rx="2.3" ry="1.4" fill="${cheek}" opacity="${active ? "0.7" : "0"}" />
-  <ellipse cx="22.8" cy="20.2" rx="2.3" ry="1.4" fill="${cheek}" opacity="${active ? "0.7" : "0"}" />
-  <!-- Expressive eyes -->
-  <circle cx="11.6" cy="16.6" r="1.8" fill="${active ? ink : softFill}" />
-  <circle cx="20.4" cy="16.6" r="1.8" fill="${active ? ink : softFill}" />
-  ${active ? `<circle cx="11" cy="15.9" r="0.6" fill="#FFFFFF" /><circle cx="19.8" cy="15.9" r="0.6" fill="#FFFFFF" />` : ""}
-  <!-- Cute nose + bear smile -->
-  <ellipse cx="16" cy="20.1" rx="1.8" ry="1.25" fill="${active ? ink : primaryStrong}" />
-  <path d="M13.9 22.3 Q16 23.8 18.1 22.3" fill="none" stroke="${active ? ink : primaryStrong}" stroke-width="1.5" stroke-linecap="round" />`;
+  <g transform="translate(-3.4 -1.4) scale(0.0252)">
+    <path fill="${active ? (dark ? "#FEF6F0" : "#DD7554") : primary}" d="M303 821 C323 721 365 639 433 573 C414 550 411 527 420 505 C431 474 457 450 489 450 C520 450 543 466 559 489 C621 460 692 443 768 443 C844 443 916 460 978 489 C996 463 1018 450 1045 450 C1086 450 1119 481 1120 522 C1120 542 1113 558 1102 572 C1188 658 1240 763 1238 895 C1268 907 1288 936 1289 969 C1289 1014 1254 1048 1209 1048 L1122 1048 C1107 1075 1085 1090 1053 1090 L657 1091 C541 1092 437 1088 381 1077 C297 1063 247 1008 247 936 C247 886 270 847 303 821 Z" />
+    ${active ? `<ellipse cx="375.5" cy="927" rx="64" ry="35" fill="${dark ? "#FAB090" : "#FFD5C2"}" /><ellipse cx="818" cy="927" rx="64" ry="35" fill="${dark ? "#FAB090" : "#FFD5C2"}" />` : ""}
+    <g fill="none" stroke="${active ? (dark ? "#311A15" : "#FEF6F0") : softFill}" stroke-width="58" stroke-linecap="round">
+      <path d="M405 872 L496 864" />
+      <path d="M696 864 L786 872" />
+    </g>
+    <ellipse cx="583" cy="889" rx="34" ry="24" fill="${active ? (dark ? "#311A15" : "#FEF6F0") : softFill}" />
+  </g>`;
       break;
 
     case "action-plus":

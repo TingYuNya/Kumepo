@@ -1,5 +1,6 @@
 package app.kumepo.mobile.ui.mascot
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -17,8 +18,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -26,280 +29,217 @@ import androidx.compose.ui.unit.dp
 import app.kumepo.mobile.ui.theme.LocalKumepoColors
 import app.kumepo.mobile.ui.theme.LocalReduceMotion
 
-/**
- * Pepo v6 — Original Duolingo-Grade Flat-Vector Bear Mascot for Kumepo
- *
- * Mirrors packages/mascot/src/index.ts exactly: warm honey-caramel mochi fur, soft peach cheeks,
- * meringue cream snout, expressive double-catchlight espresso eyes, warm apricot-coral scarf,
- * and 8 expressive runtime states with custom flat-vector props (zero purple/blue/green).
- */
-enum class PepoState(val labelZh: String, val labelEn: String) {
-    IDLE("待机", "Ready"),
-    RECORDING("录音中", "Recording"),
-    ORGANIZING("整理中", "Organizing"),
-    CODING("Agent 运行中", "Running"),
-    VERIFYING("验证中", "Verifying"),
-    APPROVAL("等待审批", "Awaiting approval"),
-    CELEBRATING("已全部完成", "All done"),
-    OFFLINE("离线", "Offline"),
+enum class PepoState(val label: String) {
+    IDLE("待机中"),
+    RECORDING("正在录音"),
+    ORGANIZING("整理灵感"),
+    CODING("Agent 开发中"),
+    VERIFYING("复现验证中"),
+    APPROVAL("等待审批"),
+    CELEBRATING("已完成"),
+    OFFLINE("离线休眠"),
 }
 
+/**
+ * Exact parsed Path cache from the user's official Kumepo Pepo V2.0 SVGs (0 0 1536 1536).
+ * Preserves every Bezier curve verbatim without distortion.
+ */
+private object PepoV2Paths {
+    private fun parse(d: String): Path = PathParser().parsePathString(d).toPath()
+
+    val silhouette = parse(
+        "M303 821 C323 721 365 639 433 573 C414 550 411 527 420 505 C431 474 457 450 489 450 C520 450 543 466 559 489 C621 460 692 443 768 443 C844 443 916 460 978 489 C996 463 1018 450 1045 450 C1086 450 1119 481 1120 522 C1120 542 1113 558 1102 572 C1188 658 1240 763 1238 895 C1268 907 1288 936 1289 969 C1289 1014 1254 1048 1209 1048 L1122 1048 C1107 1075 1085 1090 1053 1090 L657 1091 C541 1092 437 1088 381 1077 C297 1063 247 1008 247 936 C247 886 270 847 303 821 Z",
+    )
+    val nose = parse(
+        "M582 873 C597 873 608 878 608 888 C608 897 595 906 583 906 C571 906 558 897 558 888 C558 878 569 873 582 873 Z",
+    )
+    val sleepEyes = parse("M417 872 L488 866 M703 866 L775 872")
+    val happyEyes = parse("M418 879 Q453 839 487 879 M703 879 Q739 839 774 879")
+    val focusEyes = parse("M420 862 L485 874 M705 874 L770 862")
+    val waitingEyes = parse("M425 861 Q451 881 483 862 M708 862 Q739 881 769 861")
+
+    // 03-idea sparkles
+    val ideaSpark1 = parse("M1095 304 Q1103 373 1172 381 Q1103 389 1095 458 Q1087 389 1018 381 Q1087 373 1095 304 Z")
+    val ideaSpark2 = parse("M1212 454 Q1220 477 1243 485 Q1220 493 1212 516 Q1204 493 1181 485 Q1204 477 1212 454 Z")
+    val ideaSpark3 = parse("M988 287 Q996 301 1010 309 Q996 317 988 331 Q980 317 966 309 Q980 301 988 287 Z")
+
+    // 04-listen sound waves
+    val listenWaves = parse("M1176 645 Q1230 690 1230 747 M1228 592 Q1314 663 1314 747")
+
+    // 05-focus laptop + paw
+    val laptopOuter = parse("M909 846 Q911 827 931 827 L1221 827 Q1244 827 1239 850 L1201 1028 L872 1028 Z")
+    val laptopScreen = parse("M931 847 L1216 847 L1182 1008 L895 1008 Z")
+    val laptopSpark = parse("M1066 899 Q1074 919 1094 927 Q1074 935 1066 955 Q1058 935 1038 927 Q1058 919 1066 899 Z")
+    val focusPaw = parse("M-71 18 C-71 -30 -39 -54 1 -54 C43 -54 72 -30 72 14 C72 54 43 78 2 78 C-39 78 -71 54 -71 18 Z")
+    val focusPawMark = parse("M-13 40 Q0 50 13 40")
+
+    // 06-done raised paw + check
+    val donePaw = parse("M1162 875 C1190 828 1218 779 1239 738 C1257 703 1299 703 1317 735 C1345 784 1303 857 1260 909 C1233 943 1194 950 1163 927 Z")
+    val doneCheck = parse("M1106 445 L1135 474 L1184 416")
+
+    // 18-thinking paw & sparkle
+    val thinkPawMark = parse("M-15 23.85 Q0 31.5 15 23.85")
+    val thinkSpark = parse("M1196 377 Q1202.08 408.92 1234 415 Q1202.08 421.08 1196 453 Q1189.92 421.08 1158 415 Q1189.92 408.92 1196 377 Z")
+
+    // 16-rain umbrella & rain lines
+    val rainDrops = parse("M330 330 l-26 46 M260 480 l-26 46 M352 610 l-26 46 M1190 335 l-26 46 M1300 490 l-26 46 M1240 625 l-26 46")
+    val umbrellaCanopy = parse("M437 554 C454 378 597 255 775 255 C953 255 1096 378 1113 554 Q1056 498 1000 554 Q944 498 888 554 Q832 498 776 554 Q720 498 664 554 Q608 498 552 554 Q494 498 437 554 Z")
+    val umbrellaHandle = parse("M775 244 L775 214 M775 553 L775 710 Q775 756 817 756")
+    val umbrellaRibs = parse("M775 267 Q665 352 664 546 M775 267 Q885 352 888 546")
+}
+
+/**
+ * Official Kumepo Pepo V2.0 Mascot Composable.
+ * Renders the user's hibernating cream bear inside a rounded Coral container (#DD7554 / #B85C3F dark)
+ * so the #FEF6F0 silhouette stays crisp on both light and dark surfaces.
+ */
 @Composable
 fun PepoMascot(
-    state: PepoState,
-    modifier: Modifier = Modifier,
+    state: PepoState = PepoState.IDLE,
     size: Dp = 56.dp,
-    @Suppress("UNUSED_PARAMETER") tint: Color = Color.Unspecified,
-    @Suppress("UNUSED_PARAMETER") badgeBg: Color = Color.Unspecified,
+    modifier: Modifier = Modifier,
 ) {
     val c = LocalKumepoColors.current
     val reduceMotion = LocalReduceMotion.current
-    val bob = if (!reduceMotion && (state == PepoState.IDLE || state == PepoState.CELEBRATING)) {
-        val tr = rememberInfiniteTransition(label = "pepo_bob")
-        val v by tr.animateFloat(
-            initialValue = 0f,
-            targetValue = -2.4f,
-            animationSpec = infiniteRepeatable(tween(1700), RepeatMode.Reverse),
-            label = "bob_y",
+
+    val breatheY = if (reduceMotion || state == PepoState.OFFLINE) {
+        1f
+    } else {
+        val transition = rememberInfiniteTransition(label = "pepoV2Breathe")
+        val v by transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.976f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "breatheScaleY",
         )
         v
-    } else 0f
+    }
+
+    val containerColor = if (c.isDark) Color(0xFFB85C3F) else Color(0xFFDD7554)
+    val cream = Color(0xFFFEF6F0)
+    val blush = Color(0xFFFAB090)
+    val ink = Color(0xFF311A15)
+    val noseColor = Color(0xFF2F1C14)
 
     Canvas(
         modifier = modifier
             .size(size)
-            .semantics { contentDescription = "Pepo · ${state.labelZh}" },
+            .semantics { contentDescription = "Pepo ${state.label}" },
     ) {
-        val u = this.size.minDimension / 120f
-        val y = bob * u
+        val scale = this.size.minDimension / 1536f
 
-        val fur = Color(0xFFF2C799)
-        val furLight = Color(0xFFF9DDBB)
-        val furDark = Color(0xFFDFA873)
-        val earInner = Color(0xFFFFA494)
-        val snout = Color(0xFFFFF8EF)
-        val cheek = Color(0xFFFF9282)
-        val ink = Color(0xFF2B1E17)
-        val scarf = Color(0xFFE86A4A)
-        val scarfDark = Color(0xFFC24A2B)
-        val halo = if (c.isDark) Color(0xFF2C2520) else Color(0xFFFFF0E6)
-
-        // Soft circular halo & ground shadow
-        drawCircle(halo, radius = 52f * u, center = Offset(60f * u, 62f * u), alpha = 0.72f)
-        drawOval(
-            color = ink.copy(alpha = if (c.isDark) 0.35f else 0.10f),
-            topLeft = Offset(32f * u, 106.5f * u),
-            size = Size(56f * u, 9f * u),
+        // Warm Coral rounded squircle container (per user README design guideline for contrast)
+        drawRoundRect(
+            color = containerColor,
+            topLeft = Offset.Zero,
+            size = this.size,
+            cornerRadius = CornerRadius(384f * scale, 384f * scale),
         )
 
-        // Rounded Teddy Ears
-        drawCircle(furDark, 13.5f * u, Offset(32f * u, 30f * u + y))
-        drawCircle(earInner, 7.2f * u, Offset(32.5f * u, 30.5f * u + y))
-        drawCircle(furDark, 13.5f * u, Offset(88f * u, 30f * u + y))
-        drawCircle(earInner, 7.2f * u, Offset(87.5f * u, 30.5f * u + y))
-
-        // Cozy Dumpling Body + Cream Belly
-        val body = Path().apply {
-            moveTo(35f * u, 76f * u + y)
-            cubicTo(31f * u, 95f * u + y, 39f * u, 109f * u + y, 60f * u, 109f * u + y)
-            cubicTo(81f * u, 109f * u + y, 89f * u, 95f * u + y, 85f * u, 76f * u + y)
-            close()
-        }
-        drawPath(body, fur)
-        drawOval(snout.copy(alpha = 0.88f), Offset(45f * u, 85.5f * u + y), Size(30f * u, 21f * u))
-
-        // Apricot-Coral Scarf (Tail + Collar)
-        val tail = Path().apply {
-            moveTo(71f * u, 80f * u + y)
-            lineTo(81f * u, 96f * u + y)
-            cubicTo(82f * u, 98f * u + y, 79.5f * u, 100.5f * u + y, 76.5f * u, 99.5f * u + y)
-            lineTo(70f * u, 96f * u + y)
-            lineTo(66f * u, 82f * u + y)
-            close()
-        }
-        drawPath(tail, scarfDark)
-        val collar = Path().apply {
-            moveTo(35f * u, 74f * u + y)
-            quadraticTo(60f * u, 85f * u + y, 85f * u, 74f * u + y)
-            lineTo(83f * u, 84f * u + y)
-            quadraticTo(60f * u, 94f * u + y, 37f * u, 84f * u + y)
-            close()
-        }
-        drawPath(collar, scarf)
-
-        // Crown Tuft & Chubby Organic Head (Pure flat vector — no ugly wireframe outline!)
-        val tuft = Path().apply {
-            moveTo(55f * u, 22f * u + y)
-            quadraticTo(59f * u, 15f * u + y, 64f * u, 21f * u + y)
-            quadraticTo(67f * u, 17f * u + y, 69f * u, 22f * u + y)
-            close()
-        }
-        drawPath(tuft, fur)
-
-        val head = Path().apply {
-            moveTo(60f * u, 22f * u + y)
-            cubicTo(87f * u, 22f * u + y, 99f * u, 36f * u + y, 98f * u, 55f * u + y)
-            cubicTo(97f * u, 73f * u + y, 83f * u, 82f * u + y, 60f * u, 82f * u + y)
-            cubicTo(37f * u, 82f * u + y, 23f * u, 73f * u + y, 22f * u, 55f * u + y)
-            cubicTo(21f * u, 36f * u + y, 33f * u, 22f * u + y, 60f * u, 22f * u + y)
-            close()
-        }
-        drawPath(head, fur)
-        drawOval(furLight.copy(alpha = 0.65f), Offset(34f * u, 25.5f * u + y), Size(42f * u, 15f * u))
-
-        // Soft Peach Cheeks
-        drawOval(cheek.copy(alpha = 0.58f), Offset(25.9f * u, 56.2f * u + y), Size(15.2f * u, 9.6f * u))
-        drawOval(cheek.copy(alpha = 0.58f), Offset(78.9f * u, 56.2f * u + y), Size(15.2f * u, 9.6f * u))
-
-        // Cream Snout + Rounded Button Nose
-        drawOval(snout, Offset(45f * u, 52f * u + y), Size(30f * u, 23f * u))
-        val nose = Path().apply {
-            moveTo(55.2f * u, 57.6f * u + y)
-            cubicTo(55.2f * u, 55.6f * u + y, 64.8f * u, 55.6f * u + y, 64.8f * u, 57.6f * u + y)
-            cubicTo(64.8f * u, 60.4f * u + y, 62f * u, 62.5f * u + y, 60f * u, 62.5f * u + y)
-            cubicTo(58f * u, 62.5f * u + y, 55.2f * u, 60.4f * u + y, 55.2f * u, 57.6f * u + y)
-            close()
-        }
-        drawPath(nose, ink)
-        drawOval(Color.White.copy(alpha = 0.45f), Offset(56.7f * u, 56.5f * u + y), Size(3.4f * u, 1.9f * u))
-
-        // Expressive Eyes & Mouth per real runtime state
-        when (state) {
-            PepoState.OFFLINE -> {
-                for (x0 in listOf(38f, 71f)) {
-                    val p = Path().apply {
-                        moveTo(x0 * u, 52f * u + y)
-                        quadraticTo((x0 + 5.5f) * u, 56.5f * u + y, (x0 + 11f) * u, 52f * u + y)
+        withTransform({
+            scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
+            translate(left = -46f, top = -30f)
+            scale(scaleX = 1.06f, scaleY = 1.06f, pivot = Offset.Zero)
+        }) {
+            if (state == PepoState.OFFLINE) {
+                // 16-rain umbrella & droplets above translated sleeping bear
+                drawPath(PepoV2Paths.rainDrops, Color(0xFF7495AF), style = Stroke(13f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(PepoV2Paths.umbrellaCanopy, Color(0xFF7495AF))
+                drawPath(PepoV2Paths.umbrellaHandle, Color(0xFF927A70), style = Stroke(19f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(PepoV2Paths.umbrellaRibs, Color(0xFFA7C0D0), style = Stroke(12f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                withTransform({ translate(top = 110f) }) {
+                    drawBaseBear(cream, blush, noseColor)
+                    drawPath(PepoV2Paths.sleepEyes, ink, style = Stroke(23f, cap = StrokeCap.Round))
+                }
+            } else {
+                withTransform({
+                    scale(scaleX = 1f + (1f - breatheY) * 0.5f, scaleY = breatheY, pivot = Offset(768f, 1090f))
+                }) {
+                    if (state == PepoState.CELEBRATING) {
+                        drawPath(PepoV2Paths.donePaw, cream)
                     }
-                    drawPath(p, ink, style = Stroke(3.2f * u, cap = StrokeCap.Round))
-                }
-                val sm = Path().apply {
-                    moveTo(56f * u, 66.8f * u + y)
-                    quadraticTo(60f * u, 69.2f * u + y, 64f * u, 66.8f * u + y)
-                }
-                drawPath(sm, ink, style = Stroke(2.2f * u, cap = StrokeCap.Round))
-            }
-            PepoState.CELEBRATING -> {
-                for (x0 in listOf(38f, 71f)) {
-                    val p = Path().apply {
-                        moveTo(x0 * u, 53f * u + y)
-                        quadraticTo((x0 + 5.5f) * u, 46.5f * u + y, (x0 + 11f) * u, 53f * u + y)
+                    drawBaseBear(cream, blush, noseColor)
+
+                    when (state) {
+                        PepoState.IDLE -> {
+                            drawPath(PepoV2Paths.sleepEyes, ink, style = Stroke(23f, cap = StrokeCap.Round))
+                        }
+                        PepoState.RECORDING -> {
+                            drawCircle(ink, radius = 21f, center = Offset(451f, 861f))
+                            drawCircle(ink, radius = 21f, center = Offset(739f, 861f))
+                            drawPath(PepoV2Paths.listenWaves, cream, style = Stroke(21f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        }
+                        PepoState.ORGANIZING -> {
+                            drawPath(PepoV2Paths.happyEyes, ink, style = Stroke(23f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                            drawPath(PepoV2Paths.ideaSpark1, cream)
+                            drawPath(PepoV2Paths.ideaSpark2, cream)
+                            drawPath(PepoV2Paths.ideaSpark3, cream)
+                        }
+                        PepoState.CODING -> {
+                            drawPath(PepoV2Paths.focusEyes, ink, style = Stroke(23f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                            drawPath(PepoV2Paths.laptopOuter, Color(0xFF927A70))
+                            drawPath(PepoV2Paths.laptopScreen, Color(0xFFB5A095))
+                            drawRoundRect(Color(0xFF765E53), Offset(839f, 1016f), Size(389f, 35f), CornerRadius(17f))
+                            drawPath(PepoV2Paths.laptopSpark, cream)
+                            withTransform({
+                                translate(left = 902f, top = 1045f)
+                                rotate(degrees = -20f, pivot = Offset.Zero)
+                            }) {
+                                drawPath(PepoV2Paths.focusPaw, cream)
+                                drawPath(PepoV2Paths.focusPawMark, Color(0xFFE8D2C5), style = Stroke(10f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                            }
+                        }
+                        PepoState.VERIFYING -> {
+                            drawCircle(ink, radius = 20f, center = Offset(451f, 866f))
+                            drawCircle(ink, radius = 20f, center = Offset(739f, 866f))
+                            withTransform({
+                                translate(left = 659f, top = 967f)
+                                rotate(degrees = -20f, pivot = Offset.Zero)
+                            }) {
+                                drawOval(cream, Offset(-58f, -45f), Size(116f, 90f))
+                                drawPath(PepoV2Paths.thinkPawMark, Color(0xFFE8D2C5), style = Stroke(8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                            }
+                        }
+                        PepoState.APPROVAL -> {
+                            drawPath(PepoV2Paths.waitingEyes, ink, style = Stroke(22f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        }
+                        PepoState.CELEBRATING -> {
+                            drawPath(PepoV2Paths.happyEyes, ink, style = Stroke(23f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                            drawCircle(cream, radius = 83f, center = Offset(1145f, 443f))
+                            drawPath(PepoV2Paths.doneCheck, Color(0xFF78947D), style = Stroke(21f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        }
+                        PepoState.OFFLINE -> Unit
                     }
-                    drawPath(p, ink, style = Stroke(3.4f * u, cap = StrokeCap.Round))
                 }
-                val grin = Path().apply {
-                    moveTo(53.5f * u, 65f * u + y)
-                    quadraticTo(60f * u, 73.5f * u + y, 66.5f * u, 65f * u + y)
-                    close()
-                }
-                drawPath(grin, Color(0xFFE86272))
-                drawPath(grin, ink, style = Stroke(2.1f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
-            PepoState.RECORDING -> {
-                for (cx in listOf(43.5f, 76.5f)) {
-                    drawOval(ink, Offset((cx - 5.5f) * u, 44.8f * u + y), Size(11f * u, 12.4f * u))
-                    drawCircle(Color.White, 2.2f * u, Offset((cx - 1.8f) * u, 48.8f * u + y))
-                    drawCircle(Color.White.copy(alpha = 0.85f), 1.0f * u, Offset((cx + 1.8f) * u, 53.1f * u + y))
-                }
-                drawOval(Color(0xFFE86272), Offset(55.8f * u, 64.2f * u + y), Size(8.4f * u, 7.6f * u))
-                drawOval(ink, Offset(55.8f * u, 64.2f * u + y), Size(8.4f * u, 7.6f * u), style = Stroke(2f * u))
-            }
-            else -> {
-                for (cx in listOf(43.5f, 76.5f)) {
-                    drawOval(ink, Offset((cx - 5.2f) * u, 45.7f * u + y), Size(10.4f * u, 11.6f * u))
-                    drawCircle(Color.White, 2.0f * u, Offset((cx - 1.7f) * u, 49.4f * u + y))
-                    drawCircle(Color.White.copy(alpha = 0.85f), 0.95f * u, Offset((cx + 1.7f) * u, 53.4f * u + y))
-                }
-                val wSmile = Path().apply {
-                    moveTo(53.5f * u, 65.8f * u + y)
-                    quadraticTo(56.8f * u, 69.5f * u + y, 60f * u, 66f * u + y)
-                    quadraticTo(63.2f * u, 69.5f * u + y, 66.5f * u, 65.8f * u + y)
-                }
-                drawPath(wSmile, ink, style = Stroke(2.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
-        }
 
-        // Paws
-        if (state == PepoState.CELEBRATING) {
-            rotate(-38f, Offset(28f * u, 78f * u + y)) {
-                drawOval(furDark, Offset(19f * u, 71f * u + y), Size(18f * u, 14f * u))
-            }
-            rotate(38f, Offset(92f * u, 78f * u + y)) {
-                drawOval(furDark, Offset(83f * u, 71f * u + y), Size(18f * u, 14f * u))
-            }
-        } else if (state != PepoState.CODING) {
-            rotate(-18f, Offset(36f * u, 92f * u + y)) {
-                drawOval(furDark, Offset(27.5f * u, 85.5f * u + y), Size(17f * u, 13f * u))
-            }
-            rotate(18f, Offset(84f * u, 92f * u + y)) {
-                drawOval(furDark, Offset(75.5f * u, 85.5f * u + y), Size(17f * u, 13f * u))
-            }
-        }
-
-        // Expressive Flat-Vector State Props (zero purple/blue/green!)
-        when (state) {
-            PepoState.RECORDING -> {
-                drawRoundRect(Color(0xFFFF6F59), Offset(82f * u, 75f * u + y), Size(12f * u, 19f * u), CornerRadius(6f * u, 6f * u))
-                val cradle = Path().apply {
-                    moveTo(80f * u, 87f * u + y)
-                    cubicTo(80f * u, 95f * u + y, 96f * u, 95f * u + y, 96f * u, 87f * u + y)
+                // Post-mascot floating indicators (unchanged by breathe squash)
+                when (state) {
+                    PepoState.APPROVAL -> {
+                        val gold = Color(0xFFE9B75D)
+                        drawCircle(gold, radius = 17f, center = Offset(1042f, 365f))
+                        drawCircle(gold, radius = 17f, center = Offset(1103f, 365f))
+                        drawCircle(gold, radius = 17f, center = Offset(1164f, 365f))
+                    }
+                    PepoState.VERIFYING -> {
+                        val lav = Color(0xFFC7ADD9)
+                        drawCircle(lav, radius = 21f, center = Offset(1063f, 570f))
+                        drawCircle(lav, radius = 34f, center = Offset(1127f, 508f))
+                        drawOval(lav, Offset(1196f - 83f, 415f - 64f), Size(166f, 128f))
+                        drawPath(PepoV2Paths.thinkSpark, cream)
+                    }
+                    else -> Unit
                 }
-                drawPath(cradle, ink, style = Stroke(2.4f * u, cap = StrokeCap.Round))
-                drawLine(ink, Offset(88f * u, 95f * u + y), Offset(88f * u, 103f * u + y), 2.6f * u, StrokeCap.Round)
-                drawLine(ink, Offset(83f * u, 103f * u + y), Offset(93f * u, 103f * u + y), 2.6f * u, StrokeCap.Round)
-                val arc = Path().apply {
-                    moveTo(100f * u, 77f * u + y)
-                    quadraticTo(106f * u, 83f * u + y, 100f * u, 89f * u + y)
-                }
-                drawPath(arc, Color(0xFFFF6F59), style = Stroke(2.6f * u, cap = StrokeCap.Round))
             }
-            PepoState.ORGANIZING -> {
-                drawCircle(Color(0xFFFFD447), 10.5f * u, Offset(99f * u, 24f * u + y))
-                drawCircle(Color(0xFFFFF7CC), 3f * u, Offset(96.5f * u, 21f * u + y))
-                drawRoundRect(Color(0xFFC9986E), Offset(95.2f * u, 33.5f * u + y), Size(7.6f * u, 4.2f * u), CornerRadius(1.6f * u, 1.6f * u))
-            }
-            PepoState.CODING -> {
-                drawCircle(ink, 9.2f * u, Offset(43.5f * u, 51.5f * u + y), style = Stroke(2.4f * u))
-                drawCircle(ink, 9.2f * u, Offset(76.5f * u, 51.5f * u + y), style = Stroke(2.4f * u))
-                drawLine(ink, Offset(52.7f * u, 51.5f * u + y), Offset(67.3f * u, 51.5f * u + y), 2.4f * u)
-                drawRoundRect(Color(0xFF2B231E), Offset(33f * u, 86f * u + y), Size(54f * u, 24f * u), CornerRadius(6f * u, 6f * u))
-                drawRoundRect(Color(0xFF1C1714), Offset(36.5f * u, 89.5f * u + y), Size(47f * u, 17f * u), CornerRadius(3.5f * u, 3.5f * u))
-                val prompt = Path().apply {
-                    moveTo(43f * u, 95f * u + y); lineTo(47.5f * u, 98f * u + y); lineTo(43f * u, 101f * u + y)
-                }
-                drawPath(prompt, Color(0xFFFFD466), style = Stroke(2.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawLine(Color(0xFFFF9470), Offset(51f * u, 101f * u + y), Offset(59f * u, 101f * u + y), 2.4f * u, StrokeCap.Round)
-            }
-            PepoState.VERIFYING -> {
-                drawCircle(Color(0xFFFFF5D6).copy(alpha = 0.6f), 13.5f * u, Offset(84f * u, 56f * u + y))
-                drawCircle(Color(0xFFE8A938), 13.5f * u, Offset(84f * u, 56f * u + y), style = Stroke(3.8f * u))
-                drawLine(Color(0xFFC98A22), Offset(93.5f * u, 66f * u + y), Offset(104f * u, 77f * u + y), 5.2f * u, StrokeCap.Round)
-            }
-            PepoState.APPROVAL -> {
-                drawRoundRect(Color(0xFFFFF7EE), Offset(74f * u, 68f * u + y), Size(31f * u, 38f * u), CornerRadius(7f * u, 7f * u))
-                drawRoundRect(Color(0xFFE0A56B), Offset(74f * u, 68f * u + y), Size(31f * u, 38f * u), CornerRadius(7f * u, 7f * u), style = Stroke(2.4f * u))
-                drawRoundRect(Color(0xFFE0864F), Offset(83f * u, 64f * u + y), Size(13f * u, 6.5f * u), CornerRadius(3f * u, 3f * u))
-                drawCircle(Color(0xFFF5A623), 7.5f * u, Offset(102f * u, 70f * u + y))
-                drawLine(Color.White, Offset(102f * u, 66.2f * u + y), Offset(102f * u, 70.8f * u + y), 2.2f * u, StrokeCap.Round)
-                drawCircle(Color.White, 1.2f * u, Offset(102f * u, 73.8f * u + y))
-            }
-            PepoState.CELEBRATING -> {
-                drawCircle(Color(0xFFFFD039), 4.6f * u, Offset(18f * u, 28f * u + y))
-                drawCircle(Color(0xFFFF758F), 4.6f * u, Offset(101f * u, 24f * u + y))
-                drawCircle(Color(0xFFFF9470), 3.8f * u, Offset(105f * u, 46f * u + y))
-                drawCircle(Color(0xFFF5B841), 3.4f * u, Offset(14f * u, 48f * u + y))
-            }
-            PepoState.OFFLINE -> {
-                val z1 = Path().apply {
-                    moveTo(90f * u, 34f * u); lineTo(99f * u, 34f * u); lineTo(90f * u, 42f * u); lineTo(99f * u, 42f * u)
-                }
-                val z2 = Path().apply {
-                    moveTo(101f * u, 20f * u); lineTo(112f * u, 20f * u); lineTo(101f * u, 30f * u); lineTo(112f * u, 30f * u)
-                }
-                drawPath(z1, Color(0xFFC9986E), style = Stroke(2.6f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawPath(z2, Color(0xFFC9986E), style = Stroke(3f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
-            else -> Unit
         }
     }
+}
+
+private fun DrawScope.drawBaseBear(cream: Color, blush: Color, noseColor: Color) {
+    drawPath(PepoV2Paths.silhouette, cream)
+    drawOval(blush, Offset(375.5f - 58f, 927f - 31f), Size(116f, 62f))
+    drawOval(blush, Offset(818f - 58.5f, 927f - 31f), Size(117f, 62f))
+    drawPath(PepoV2Paths.nose, noseColor)
 }

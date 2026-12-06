@@ -24,19 +24,19 @@
 - **Tactile Press Feedback**: Duolingo-inspired 3–4px bottom depth lip depressing cleanly on press; automatically disabled under `prefers-reduced-motion: reduce` / Android Reduce Motion.
 - **Professional Surfaces**: Agent execution logs and Git diffs use crisp monospace dark panels (`#1A1614`) with high-contrast typography.
 
-## 3. Original Pepo v6 Mascot & App Icon (`packages/mascot`)
+## 3. Original Pepo V2.0 Mascot & Coral App Icon (`packages/mascot`)
 
-**Pepo** is an original 2D flat-vector Honey-Caramel Mochi Bear created specifically for Kumepo (no assets copied from Duolingo, Lody, Paseo, or third parties).
+**Pepo** is Kumepo's official 2D flat-vector hibernating cream bear (`packages/mascot/assets/pepo-v2/`, unified `0 0 1536 1536` coordinate system).
 
-- **Visual Style**: Clean flat vector shapes with layered fur highlights/shading (`#F2C799` / `#E0A873`), almond-cream snout (`#FFF8EF`), rosy peach cheeks (`#FF9282`), double-catchlight espresso eyes (`#2B1E17`), and signature apricot-coral scarf (`#E86A4A`). Zero harsh wireframe outlines.
-- **App Icon (`kumepo-app-icon.svg`)**: Vibrant Apricot-Coral (`#E86A4A`) rounded squircle tile with 3D lower depth lip and close-up Almond-Cream (`#FFF3E4`) Pepo face, mirrored as Android Adaptive Icon (`ic_launcher_foreground.xml` + `kumepo_icon_bg`) and Web/Feedback `favicon.svg`.
-- **8 Truthful Runtime States** (exported under [`packages/mascot/assets/`](../packages/mascot/assets/)):
-  1. `idle` (`pepo-idle.svg`) — Friendly resting mochi bear
-  2. `recording` (`pepo-recording.svg`) — Open singing mouth + coral studio mic & sound waves
-  3. `organizing` (`pepo-organizing.svg`) — Glowing honey lightbulb + cream memo card
-  4. `coding` (`pepo-coding.svg`) — Espresso round glasses + dark cocoa laptop with warm amber `>_` prompt
-  5. `verifying` (`pepo-verifying.svg`) — Curious raised brow + golden honey magnifying glass
-  6. `approval` (`pepo-approval.svg`) — Warm approval clipboard with coral checkmark & honey `!` alert badge
-  7. `celebrating` (`pepo-celebrating.svg`) — Happy crescent eyes, raised paws, warm macaron sparkles
-  8. `offline` (`pepo-offline.svg`) — Peaceful closed sleeping eyes + caramel `Z z`
+- **Design Constraints**: Preserves the exact creamy off-white silhouette (`#FEF6F0`), low left-shifted sleeping eyes & tiny nose (`#311A15`), twin rounded ears, stubby foot, and soft peach blush (`#FAB090`). Always framed inside a tinted container (primary Coral `#DD7554` / dark `#B85C3F`) so the cream silhouette maintains crisp contrast on white and dark canvases.
+- **App Icon (`kumepo-app-icon.svg` / `pepo-v2/icons/coral.svg`)**: Vibrant Coral (`#DD7554`) tile with centered sleeping `#FEF6F0` Pepo, mirrored verbatim into Android Adaptive Icon (`ic_launcher_foreground.xml` + `kumepo_icon_bg`) and Web/Feedback `favicon.svg`.
+- **8 Truthful Runtime States** (mapped directly from `pepo-v2/manifest.json` + all 20 static & 7 animated SVGs archived under [`packages/mascot/assets/pepo-v2/`](../packages/mascot/assets/pepo-v2/)):
+  1. `idle` → `01-sleep` (`breathing.svg`)
+  2. `recording` → `04-listen` (`listening.svg`)
+  3. `organizing` → `03-idea` (`idea-sparkle.svg`)
+  4. `coding` → `05-focus` (laptop + sparkle; `12-keyboard` / `typing.svg` also bundled)
+  5. `verifying` → `18-thinking`
+  6. `approval` → `17-waiting`
+  7. `celebrating` → `06-done` (`success-bounce.svg`)
+  8. `offline` → `16-rain` (plus `08-rest` night mode archived in `pepo-v2/static/`)
 - **Decoupling**: Agent roles, models, frameworks, and Runner hosts remain decoupled from Pepo variants (`cream`, `lavender`, `mint`, `sky`, `peach`, `monochrome`) and optional accessories (`scarf`, `glasses`, `beret`).

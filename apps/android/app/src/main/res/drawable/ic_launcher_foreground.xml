@@ -1,31 +1,44 @@
-<!-- Pepo v6 App Icon Foreground: Warm Almond-Cream Mochi Bear close-up inside 66dp adaptive safe zone -->
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Official Kumepo Pepo V2.0 Adaptive Launcher Foreground (verbatim from user icons/coral.svg).
+     Scaled to 0.72 inside 108dp adaptive safe zone (bg = #DD7554) so circle/squircle masks never clip. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="120"
-    android:viewportHeight="120">
-    <group android:pivotX="60" android:pivotY="60" android:scaleX="0.68" android:scaleY="0.68">
-        <!-- Ears -->
-        <path android:fillColor="#F7DCBE" android:pathData="M29,34m-17,0a17,17 0,1 1,34 0a17,17 0,1 1,-34 0" />
-        <path android:fillColor="#FFAD9C" android:pathData="M29.8,34.8m-9.2,0a9.2,9.2 0,1 1,18.4 0a9.2,9.2 0,1 1,-18.4 0" />
-        <path android:fillColor="#F7DCBE" android:pathData="M91,34m-17,0a17,17 0,1 1,34 0a17,17 0,1 1,-34 0" />
-        <path android:fillColor="#FFAD9C" android:pathData="M90.2,34.8m-9.2,0a9.2,9.2 0,1 1,18.4 0a9.2,9.2 0,1 1,-18.4 0" />
-        <!-- Crown tuft & big chubby almond-cream bear head -->
-        <path android:fillColor="#FFF3E4" android:pathData="M54,24 Q59,15 65,23 Q69,18 71,24 Z" />
-        <path android:fillColor="#FFF3E4" android:pathData="M60,23 C93,23 108,40 107,65 C106,89 89,101 60,101 C31,101 14,89 13,65 C12,40 27,23 60,23 Z" />
-        <!-- Rosy peach cheeks -->
-        <path android:fillColor="#FF9888" android:fillAlpha="0.65" android:pathData="M18.5,72a9.5,6 0,1 0,19 0a9.5,6 0,1 0,-19 0" />
-        <path android:fillColor="#FF9888" android:fillAlpha="0.65" android:pathData="M82.5,72a9.5,6 0,1 0,19 0a9.5,6 0,1 0,-19 0" />
-        <!-- Pure white snout + button nose + smile -->
-        <path android:fillColor="#FFFFFF" android:pathData="M41,76a19,14.5 0,1 0,38 0a19,14.5 0,1 0,-38 0" />
-        <path android:fillColor="#2B1E17" android:pathData="M53.8,68.5 C53.8,65.8 66.2,65.8 66.2,68.5 C66.2,72.1 62.6,74.8 60,74.8 C57.4,74.8 53.8,72.1 53.8,68.5 Z" />
-        <path android:fillColor="#00000000" android:strokeColor="#2B1E17" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M51.8,79 Q55.9,83.8 60,79.4 Q64.1,83.8 68.2,79" />
-        <!-- Big glossy espresso eyes with double white catchlights -->
-        <path android:fillColor="#2B1E17" android:pathData="M33.4,60.5a6.6,7.4 0,1 0,13.2 0a6.6,7.4 0,1 0,-13.2 0" />
-        <path android:fillColor="#FFFFFF" android:pathData="M37.8,57.8m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0" />
-        <path android:fillColor="#FFFFFF" android:fillAlpha="0.88" android:pathData="M42.2,63m-1.2,0a1.2,1.2 0,1 1,2.4 0a1.2,1.2 0,1 1,-2.4 0" />
-        <path android:fillColor="#2B1E17" android:pathData="M73.4,60.5a6.6,7.4 0,1 0,13.2 0a6.6,7.4 0,1 0,-13.2 0" />
-        <path android:fillColor="#FFFFFF" android:pathData="M77.8,57.8m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0" />
-        <path android:fillColor="#FFFFFF" android:fillAlpha="0.88" android:pathData="M82.2,63m-1.2,0a1.2,1.2 0,1 1,2.4 0a1.2,1.2 0,1 1,-2.4 0" />
+    android:viewportWidth="1536"
+    android:viewportHeight="1536">
+    <group
+        android:pivotX="768"
+        android:pivotY="768"
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateY="12">
+        <!-- Hibernating cream bear silhouette (#FEF6F0) -->
+        <path
+            android:fillColor="#FEF6F0"
+            android:pathData="M303,821 C323,721 365,639 433,573 C414,550 411,527 420,505 C431,474 457,450 489,450 C520,450 543,466 559,489 C621,460 692,443 768,443 C844,443 916,460 978,489 C996,463 1018,450 1045,450 C1086,450 1119,481 1120,522 C1120,542 1113,558 1102,572 C1188,658 1240,763 1238,895 C1268,907 1288,936 1289,969 C1289,1014 1254,1048 1209,1048 L1122,1048 C1107,1075 1085,1090 1053,1090 L657,1091 C541,1092 437,1088 381,1077 C297,1063 247,1008 247,936 C247,886 270,847 303,821 Z" />
+        <!-- Soft coral cheeks (#FAB090) -->
+        <path
+            android:fillColor="#FAB090"
+            android:pathData="M317.5,927 a58,31 0 1,0 116,0 a58,31 0 1,0 -116,0 Z" />
+        <path
+            android:fillColor="#FAB090"
+            android:pathData="M759.5,927 a58.5,31 0 1,0 117,0 a58.5,31 0 1,0 -117,0 Z" />
+        <!-- Sleepy eyes (#311A15) -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M417,872 L488,866"
+            android:strokeWidth="23"
+            android:strokeColor="#311A15"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M703,866 L775,872"
+            android:strokeWidth="23"
+            android:strokeColor="#311A15"
+            android:strokeLineCap="round" />
+        <!-- Tiny nose (#2F1C14) -->
+        <path
+            android:fillColor="#2F1C14"
+            android:pathData="M582,873 C597,873 608,878 608,888 C608,897 595,906 583,906 C571,906 558,897 558,888 C558,878 569,873 582,873 Z" />
     </group>
 </vector>

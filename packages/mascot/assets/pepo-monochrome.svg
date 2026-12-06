@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 48 48" role="img" aria-label="Pepo (Ready)">
-  <title>Pepo (Ready)</title>
-  <path d="M10.5 18.2 A5.8 5.8 0 1 1 19 11.4 M29 11.4 A5.8 5.8 0 1 1 37.5 18.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-  <path d="M24 10.5 C35 10.5, 40 16.5, 39.6 24.8 C39.2 33, 33.5 37.5, 24 37.5 C14.5 37.5, 8.8 33, 8.4 24.8 C8 16.5, 13 10.5, 24 10.5 Z" fill="none" stroke="currentColor" stroke-width="2.4"/>
-  <circle cx="18.8" cy="25" r="2.2" fill="currentColor"/><circle cx="29.2" cy="25" r="2.2" fill="currentColor"/>
-  <ellipse cx="24" cy="29.4" rx="2.3" ry="1.6" fill="currentColor"/>
-  <path d="M20.8 32.2 Q22.4 34 24 32.3 Q25.6 34 27.2 32.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 1536 1536" role="img" aria-label="Pepo — 待机中"><title>Pepo — 待机中</title><defs><mask id="pepo-mono-cut"><rect width="1536" height="1536" fill="white"/><g fill="none" stroke="black" stroke-width="26" stroke-linecap="round"><path d="M417 872 L488 866"/><path d="M703 866 L775 872"/></g><path fill="black" d="M582 873 C597 873 608 878 608 888 C608 897 595 906 583 906 C571 906 558 897 558 888 C558 878 569 873 582 873 Z"/></mask></defs><g mask="url(#pepo-mono-cut)"><path fill="currentColor" d="M303 821 C323 721 365 639 433 573 C414 550 411 527 420 505 C431 474 457 450 489 450 C520 450 543 466 559 489 C621 460 692 443 768 443 C844 443 916 460 978 489 C996 463 1018 450 1045 450 C1086 450 1119 481 1120 522 C1120 542 1113 558 1102 572 C1188 658 1240 763 1238 895 C1268 907 1288 936 1289 969 C1289 1014 1254 1048 1209 1048 L1122 1048 C1107 1075 1085 1090 1053 1090 L657 1091 C541 1092 437 1088 381 1077 C297 1063 247 1008 247 936 C247 886 270 847 303 821 Z"/></g></svg>

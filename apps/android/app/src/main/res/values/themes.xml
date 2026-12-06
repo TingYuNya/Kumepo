@@ -5,5 +5,5 @@
         <item name="android:windowBackground">@color/kumepo_canvas</item>
     </style>
     <color name="kumepo_canvas">#FFFBF6</color>
-    <color name="kumepo_icon_bg">#E86A4A</color>
+    <color name="kumepo_icon_bg">#DD7554</color>
 </resources>

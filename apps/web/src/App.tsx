@@ -2395,12 +2395,12 @@ export const App: React.FC = () => {
                       <div className="field-row">
                         <Field label="配色" htmlFor="pepo-variant">
                           <select id="pepo-variant" className="km-select" value={pepoVariant} onChange={(e) => setPepoVariant(e.target.value as PepoVariant)}>
-                            <option value="cream">蜂蜜焦糖 Honey</option>
-                            <option value="lavender">柠檬黄油 Lemon</option>
-                            <option value="mint">草莓奶昔 Berry</option>
-                            <option value="sky">焦糖奶茶 Caramel</option>
-                            <option value="peach">蜜桃麻薯 Peach</option>
-                            <option value="monochrome">单色 Mono</option>
+                            <option value="cream">珊瑚橘 Coral（默认）</option>
+                            <option value="lavender">蜂蜜焦糖 Honey</option>
+                            <option value="mint">陶土暖红 Terracotta</option>
+                            <option value="sky">暖可可 Cocoa</option>
+                            <option value="peach">蜜桃珊瑚 Peach</option>
+                            <option value="monochrome">单色轮廓 Mono</option>
                           </select>
                         </Field>
                         <Field label="配饰" htmlFor="pepo-accessory">

@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.kumepo.mobile.ui.theme.LocalKumepoColors
@@ -31,6 +32,12 @@ enum class KumepoNavIconKind {
     ARC_TEXT,
     ARC_VOICE,
     ARC_SCREENSHOT,
+}
+
+private val PEPO_ME_SILHOUETTE: Path by lazy {
+    PathParser().parsePathString(
+        "M303 821 C323 721 365 639 433 573 C414 550 411 527 420 505 C431 474 457 450 489 450 C520 450 543 466 559 489 C621 460 692 443 768 443 C844 443 916 460 978 489 C996 463 1018 450 1045 450 C1086 450 1119 481 1120 522 C1120 542 1113 558 1102 572 C1188 658 1240 763 1238 895 C1268 907 1288 936 1289 969 C1289 1014 1254 1048 1209 1048 L1122 1048 C1107 1075 1085 1090 1053 1090 L657 1091 C541 1092 437 1088 381 1077 C297 1063 247 1008 247 936 C247 886 270 847 303 821 Z",
+    ).toPath()
 }
 
 @Composable
@@ -150,39 +157,31 @@ fun KumepoNavIcon(
             }
 
             KumepoNavIconKind.ME -> {
-                // Round bear ears
-                for ((ex, ix) in listOf(9.2f to 9.4f, 22.8f to 22.6f)) {
-                    drawCircle(furShade, radius = 4.8f * u, center = Offset(ex * u, 9.4f * u))
-                    drawCircle(fur, radius = 4.1f * u, center = Offset(ex * u, 9.4f * u))
-                    drawCircle(earInner, radius = 2.2f * u, center = Offset(ix * u, 9.6f * u))
+                // Faithful miniature of the user's official Pepo V2 hibernating bear
+                val bodyColor = if (active) {
+                    if (dark) Color(0xFFFEF6F0) else Color(0xFFDD7554)
+                } else {
+                    primary
                 }
-                // Squishy bear head
-                drawRoundRect(fur, Offset(5f * u, 8.4f * u), Size(22f * u, 19.6f * u), CornerRadius(9.8f * u))
-                // Snout pad
-                drawOval(if (active) cream else softFill, Offset(10.5f * u, 17.4f * u), Size(11f * u, 8f * u))
-                // Soft rosy cheeks
-                if (active) {
-                    drawOval(cheek.copy(alpha = 0.7f), Offset(6.9f * u, 18.8f * u), Size(4.6f * u, 2.8f * u))
-                    drawOval(cheek.copy(alpha = 0.7f), Offset(20.5f * u, 18.8f * u), Size(4.6f * u, 2.8f * u))
+                val featureColor = if (active) {
+                    if (dark) Color(0xFF311A15) else Color(0xFFFEF6F0)
+                } else {
+                    softFill
                 }
-                // Expressive eyes
-                drawCircle(if (active) ink else softFill, radius = 1.8f * u, center = Offset(11.6f * u, 16.6f * u))
-                drawCircle(if (active) ink else softFill, radius = 1.8f * u, center = Offset(20.4f * u, 16.6f * u))
-                if (active) {
-                    drawCircle(Color.White, radius = 0.6f * u, center = Offset(11f * u, 15.9f * u))
-                    drawCircle(Color.White, radius = 0.6f * u, center = Offset(19.8f * u, 15.9f * u))
+                val cheekTint = if (dark) Color(0xFFFAB090) else Color(0xFFFFD5C2)
+                withTransform({
+                    translate(left = -3.4f * u, top = -1.4f * u)
+                    scale(scaleX = 0.0252f * u, scaleY = 0.0252f * u, pivot = Offset.Zero)
+                }) {
+                    drawPath(PEPO_ME_SILHOUETTE, bodyColor)
+                    if (active) {
+                        drawOval(cheekTint, Offset(375.5f - 64f, 927f - 35f), Size(128f, 70f))
+                        drawOval(cheekTint, Offset(818f - 64f, 927f - 35f), Size(128f, 70f))
+                    }
+                    drawLine(featureColor, Offset(405f, 872f), Offset(496f, 864f), strokeWidth = 58f, cap = StrokeCap.Round)
+                    drawLine(featureColor, Offset(696f, 864f), Offset(786f, 872f), strokeWidth = 58f, cap = StrokeCap.Round)
+                    drawOval(featureColor, Offset(583f - 34f, 889f - 24f), Size(68f, 48f))
                 }
-                // Nose & smile
-                drawOval(if (active) ink else primaryStrong, Offset(14.2f * u, 18.85f * u), Size(3.6f * u, 2.5f * u))
-                val smile = Path().apply {
-                    moveTo(13.9f * u, 22.3f * u)
-                    quadraticTo(16f * u, 23.8f * u, 18.1f * u, 22.3f * u)
-                }
-                drawPath(
-                    smile,
-                    color = if (active) ink else primaryStrong,
-                    style = Stroke(width = 1.5f * u, cap = StrokeCap.Round),
-                )
             }
 
             KumepoNavIconKind.PLUS -> {

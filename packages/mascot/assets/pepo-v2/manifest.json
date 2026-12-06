@@ -1,0 +1,172 @@
+{
+  "version": "2.0",
+  "palette": {
+    "cream": "#FEF6F0",
+    "coral": "#DD7554",
+    "ink": "#311A15",
+    "blush": "#FAB090",
+    "sage": "#78947D",
+    "blue": "#7495AF",
+    "star": "#E9B75D",
+    "lavender": "#C7ADD9"
+  },
+  "static": [
+    {
+      "id": "01-sleep",
+      "label": "Sleep",
+      "usage": "Brand / idle",
+      "src": "static/01-sleep.svg"
+    },
+    {
+      "id": "02-awake",
+      "label": "Awake",
+      "usage": "Welcome",
+      "src": "static/02-awake.svg"
+    },
+    {
+      "id": "03-idea",
+      "label": "Idea",
+      "usage": "Capture",
+      "src": "static/03-idea.svg"
+    },
+    {
+      "id": "04-listen",
+      "label": "Listen",
+      "usage": "Voice input",
+      "src": "static/04-listen.svg"
+    },
+    {
+      "id": "05-focus",
+      "label": "Focus",
+      "usage": "Agent running",
+      "src": "static/05-focus.svg"
+    },
+    {
+      "id": "06-done",
+      "label": "Done",
+      "usage": "Success",
+      "src": "static/06-done.svg"
+    },
+    {
+      "id": "07-oops",
+      "label": "Oops",
+      "usage": "Error",
+      "src": "static/07-oops.svg"
+    },
+    {
+      "id": "08-rest",
+      "label": "Rest",
+      "usage": "Night mode",
+      "src": "static/08-rest.svg"
+    },
+    {
+      "id": "09-stretch",
+      "label": "Stretch",
+      "usage": "Morning / reopen",
+      "src": "static/09-stretch.svg"
+    },
+    {
+      "id": "10-pillow",
+      "label": "Pillow",
+      "usage": "Deep sleep",
+      "src": "static/10-pillow.svg"
+    },
+    {
+      "id": "11-hug-star",
+      "label": "Hug a star",
+      "usage": "Saved inspiration",
+      "src": "static/11-hug-star.svg"
+    },
+    {
+      "id": "12-keyboard",
+      "label": "Keyboard",
+      "usage": "Coding / debugging",
+      "src": "static/12-keyboard.svg"
+    },
+    {
+      "id": "13-yawn",
+      "label": "Yawn",
+      "usage": "Long-running task",
+      "src": "static/13-yawn.svg"
+    },
+    {
+      "id": "14-wave",
+      "label": "Wave",
+      "usage": "Onboarding / greeting",
+      "src": "static/14-wave.svg"
+    },
+    {
+      "id": "15-hug-heart",
+      "label": "Hug a heart",
+      "usage": "Thank you / favorite",
+      "src": "static/15-hug-heart.svg"
+    },
+    {
+      "id": "16-rain",
+      "label": "Rainy day",
+      "usage": "Offline / quiet mode",
+      "src": "static/16-rain.svg"
+    },
+    {
+      "id": "17-waiting",
+      "label": "Waiting",
+      "usage": "Queued agent",
+      "src": "static/17-waiting.svg"
+    },
+    {
+      "id": "18-thinking",
+      "label": "Thinking",
+      "usage": "Analysis / planning",
+      "src": "static/18-thinking.svg"
+    },
+    {
+      "id": "19-back",
+      "label": "Back view",
+      "usage": "Character turnaround",
+      "src": "static/19-back.svg"
+    },
+    {
+      "id": "20-side",
+      "label": "Side view",
+      "usage": "Character turnaround",
+      "src": "static/20-side.svg"
+    }
+  ],
+  "animated": [
+    {
+      "id": "breathing",
+      "fallback": "static/01-sleep.svg",
+      "src": "animated/breathing.svg"
+    },
+    {
+      "id": "blinking",
+      "fallback": "static/02-awake.svg",
+      "src": "animated/blinking.svg"
+    },
+    {
+      "id": "ear-wiggle",
+      "fallback": "static/01-sleep.svg",
+      "src": "animated/ear-wiggle.svg"
+    },
+    {
+      "id": "idea-sparkle",
+      "fallback": "static/03-idea.svg",
+      "src": "animated/idea-sparkle.svg"
+    },
+    {
+      "id": "listening",
+      "fallback": "static/04-listen.svg",
+      "src": "animated/listening.svg"
+    },
+    {
+      "id": "success-bounce",
+      "fallback": "static/06-done.svg",
+      "src": "animated/success-bounce.svg"
+    },
+    {
+      "id": "typing",
+      "fallback": "static/12-keyboard.svg",
+      "src": "animated/typing.svg"
+    }
+  ]
+}
