@@ -1,8 +1,19 @@
 package app.kumepo.mobile.ui.theme
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,9 +38,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -41,14 +54,21 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.kumepo.mobile.R
 
 /**
  * Kumepo Design System v7 "Warm Apricot-Coral & Honey Macaron" for Jetpack Compose.
@@ -163,6 +183,36 @@ val KumepoDarkColors = KumepoColors(
 val LocalKumepoColors = staticCompositionLocalOf { KumepoLightColors }
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
+/** Bundled ChillRoundF (寒蝉全圆体, SIL OFL 1.1) — warm rounded Chinese & English typography. */
+val KumepoFontFamily = FontFamily(
+    Font(R.font.chill_round_regular, FontWeight.Normal),
+    Font(R.font.chill_round_regular, FontWeight.Medium),
+    Font(R.font.chill_round_bold, FontWeight.SemiBold),
+    Font(R.font.chill_round_bold, FontWeight.Bold),
+    Font(R.font.chill_round_bold, FontWeight.ExtraBold),
+)
+
+private val BaseTypography = Typography()
+val KumepoTypography = Typography(
+    displayLarge = BaseTypography.displayLarge.copy(fontFamily = KumepoFontFamily),
+    displayMedium = BaseTypography.displayMedium.copy(fontFamily = KumepoFontFamily),
+    displaySmall = BaseTypography.displaySmall.copy(fontFamily = KumepoFontFamily),
+    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = KumepoFontFamily),
+    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = KumepoFontFamily),
+    headlineSmall = BaseTypography.headlineSmall.copy(fontFamily = KumepoFontFamily),
+    titleLarge = BaseTypography.titleLarge.copy(fontFamily = KumepoFontFamily),
+    titleMedium = BaseTypography.titleMedium.copy(fontFamily = KumepoFontFamily),
+    titleSmall = BaseTypography.titleSmall.copy(fontFamily = KumepoFontFamily),
+    bodyLarge = BaseTypography.bodyLarge.copy(fontFamily = KumepoFontFamily),
+    bodyMedium = BaseTypography.bodyMedium.copy(fontFamily = KumepoFontFamily),
+    bodySmall = BaseTypography.bodySmall.copy(fontFamily = KumepoFontFamily),
+    labelLarge = BaseTypography.labelLarge.copy(fontFamily = KumepoFontFamily),
+    labelMedium = BaseTypography.labelMedium.copy(fontFamily = KumepoFontFamily),
+    labelSmall = BaseTypography.labelSmall.copy(fontFamily = KumepoFontFamily),
+)
+
+val KumepoFluidEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
 object KumepoShapes {
     val card = RoundedCornerShape(18.dp)
     val control = RoundedCornerShape(15.dp)
@@ -234,7 +284,12 @@ fun KumepoTheme(
         LocalKumepoColors provides km,
         LocalReduceMotion provides reduceMotion,
     ) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme, typography = KumepoTypography) {
+            CompositionLocalProvider(
+                LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = KumepoFontFamily),
+                content = content,
+            )
+        }
     }
 }
 
@@ -266,7 +321,7 @@ fun KumepoButton(
     }
     val pressOffset by animateDpAsState(
         targetValue = if (pressed && enabled && !reduce && lipHeight > 0.dp) (lipHeight - 1.dp) else 0.dp,
-        animationSpec = spring(stiffness = 800f, dampingRatio = 0.7f),
+        animationSpec = tween(durationMillis = if (reduce) 0 else 110, easing = KumepoFluidEase),
         label = "duo_btn",
     )
 
@@ -388,10 +443,11 @@ fun KumepoUnitBanner(
     trailingIcon: ImageVector? = null,
     trailingContentDesc: String? = null,
     onTrailingClick: (() -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalKumepoColors.current
-    val bannerBg = if (c.isDark) Color(0xFF9C3E24) else Color(0xFFE46442)
-    val bannerLip = if (c.isDark) Color(0xFF702A17) else Color(0xFFBE492B)
+    val bannerBg = if (c.isDark) Color(0xFFA84C31) else Color(0xFFDD7554)
+    val bannerLip = if (c.isDark) Color(0xFF78311D) else Color(0xFFB85537)
     val textOnBanner = Color.White
 
     Box(modifier = modifier.fillMaxWidth()) {
@@ -409,14 +465,14 @@ fun KumepoUnitBanner(
                 .padding(bottom = 4.dp)
                 .clip(KumepoShapes.card)
                 .background(bannerBg)
-                .padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 16.dp),
+                .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
                     text = eyebrow,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = textOnBanner.copy(alpha = 0.82f),
+                    color = textOnBanner.copy(alpha = 0.85f),
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
@@ -425,15 +481,20 @@ fun KumepoUnitBanner(
                     fontWeight = FontWeight.ExtraBold,
                     color = textOnBanner,
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = subtitle,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    color = textOnBanner.copy(alpha = 0.9f),
+                    color = textOnBanner.copy(alpha = 0.92f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (trailingIcon != null && onTrailingClick != null) {
+            if (trailingContent != null) {
+                Spacer(Modifier.width(10.dp))
+                trailingContent()
+            } else if (trailingIcon != null && onTrailingClick != null) {
                 Box(
                     Modifier
                         .padding(horizontal = 8.dp)
@@ -451,6 +512,67 @@ fun KumepoUnitBanner(
                 ) {
                     Icon(trailingIcon, contentDescription = trailingContentDesc, tint = textOnBanner, modifier = Modifier.size(24.dp))
                 }
+            }
+        }
+    }
+}
+
+/** Silky-smooth rounded pill indeterminate loading bar with gentle fade-in/out. */
+@Composable
+fun SmoothLoadingBar(visible: Boolean, modifier: Modifier = Modifier) {
+    val c = LocalKumepoColors.current
+    val reduce = LocalReduceMotion.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(if (reduce) 0 else 220, easing = KumepoFluidEase)) + expandVertically(tween(if (reduce) 0 else 220, easing = KumepoFluidEase)),
+        exit = fadeOut(tween(if (reduce) 0 else 260, easing = KumepoFluidEase)) + shrinkVertically(tween(if (reduce) 0 else 260, easing = KumepoFluidEase)),
+        modifier = modifier,
+    ) {
+        val phase = if (reduce) {
+            0.5f
+        } else {
+            val transition = rememberInfiniteTransition(label = "smoothLoader")
+            val v by transition.animateFloat(
+                initialValue = -0.35f,
+                targetValue = 1.35f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(1450, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)),
+                    repeatMode = RepeatMode.Restart,
+                ),
+                label = "loaderPhase",
+            )
+            v
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+                .height(4.dp),
+        ) {
+            val r = size.height / 2f
+            drawRoundRect(
+                color = c.accentSoft,
+                topLeft = Offset.Zero,
+                size = size,
+                cornerRadius = CornerRadius(r, r),
+            )
+            val segW = size.width * 0.36f
+            val startX = phase * size.width - segW * 0.5f
+            val clampedStart = startX.coerceIn(0f, size.width)
+            val clampedEnd = (startX + segW).coerceIn(0f, size.width)
+            if (clampedEnd > clampedStart) {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        0f to c.accent.copy(alpha = 0.2f),
+                        0.5f to c.accent,
+                        1f to c.accent.copy(alpha = 0.2f),
+                        startX = clampedStart,
+                        endX = clampedEnd,
+                    ),
+                    topLeft = Offset(clampedStart, 0f),
+                    size = Size(clampedEnd - clampedStart, size.height),
+                    cornerRadius = CornerRadius(r, r),
+                )
             }
         }
     }

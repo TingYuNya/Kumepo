@@ -9,10 +9,12 @@ import android.service.quicksettings.TileService
 import app.kumepo.mobile.MainActivity
 
 /**
- * Unified Kumepo Intent Gateway & OEM Assistant Adapter Layer (SYS-01, SYS-02, Section 17)
+ * Unified Kumepo Intent Gateway & Standard Android System Entry Points (SYS-01, Section 17).
  *
- * Strictly enforces security boundary: external assistants only pass typed intent parameters.
+ * Strictly enforces security boundary: external deep links and share sheets only pass typed intent parameters.
  * Sensitive commands (dispatch_agent, approve_task, cancel_task) always require explicit user unlock/confirmation.
+ * Non-iOS OEM voice assistants are intentionally not integrated on Android (only standard Android widgets,
+ * Quick Settings tile, app shortcuts, deep links, and Share Sheet are supported; iOS Siri AppIntents lives in apps/ios).
  */
 data class ParsedKumepoIntent(
     val action: String,
@@ -76,48 +78,6 @@ object KumepoIntentGateway {
 
         return null
     }
-}
-
-/**
- * Honest OEM Assistant Adapter Capability Interface (Section 17.3).
- * Never fakes unauthorized OEM SDK integrations; falls back cleanly to standard Android shortcuts/share/tile.
- */
-enum class OemIntegrationStatus { SUPPORTED_VIA_STANDARD_ANDROID, PENDING_VENDOR_SDK_APPROVAL, NOT_AVAILABLE }
-
-interface OemAssistantAdapter {
-    val vendorName: String
-    val assistantName: String
-    val status: OemIntegrationStatus
-    val fallbackNote: String
-}
-
-object OemAssistantRegistry {
-    val adapters: List<OemAssistantAdapter> = listOf(
-        object : OemAssistantAdapter {
-            override val vendorName = "Xiaomi"
-            override val assistantName = "小爱同学 (XiaoAi)"
-            override val status = OemIntegrationStatus.PENDING_VENDOR_SDK_APPROVAL
-            override val fallbackNote = "Uses standard Android App Shortcuts, Quick Settings Tile & Share Sheet until vendor skill review."
-        },
-        object : OemAssistantAdapter {
-            override val vendorName = "OPPO"
-            override val assistantName = "小布助手 (Breeno)"
-            override val status = OemIntegrationStatus.PENDING_VENDOR_SDK_APPROVAL
-            override val fallbackNote = "Uses standard Android App Shortcuts, Glance Widgets & Share Sheet; foldable adaptive UI verified via WindowSizeClass."
-        },
-        object : OemAssistantAdapter {
-            override val vendorName = "vivo"
-            override val assistantName = "蓝心小 V (BlueLM)"
-            override val status = OemIntegrationStatus.PENDING_VENDOR_SDK_APPROVAL
-            override val fallbackNote = "Uses standard Android App Shortcuts, Quick Settings Tile & Share Sheet."
-        },
-        object : OemAssistantAdapter {
-            override val vendorName = "Huawei"
-            override val assistantName = "小艺 (Celia)"
-            override val status = OemIntegrationStatus.PENDING_VENDOR_SDK_APPROVAL
-            override val fallbackNote = "Android fallback via standard shortcuts; HarmonyOS NEXT requires separate native client evaluation."
-        },
-    )
 }
 
 /**

@@ -1,24 +1,38 @@
 package app.kumepo.mobile.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,34 +44,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.font.FontWeight
-import app.kumepo.mobile.ui.mascot.PepoMascot
-import app.kumepo.mobile.ui.mascot.PepoState
 import app.kumepo.mobile.BuildConfig
 import app.kumepo.mobile.asr.WhisperModelManager
 import app.kumepo.mobile.asr.WhisperNativeBridge
 import app.kumepo.mobile.data.AppSettings
 import app.kumepo.mobile.data.RelayClient
 import app.kumepo.mobile.data.SyncScheduler
-import app.kumepo.mobile.system.OemAssistantRegistry
 import app.kumepo.mobile.ui.Dates
 import app.kumepo.mobile.ui.KumepoStore
 import app.kumepo.mobile.ui.components.FieldLabel
+import app.kumepo.mobile.ui.mascot.PepoMascot
+import app.kumepo.mobile.ui.mascot.PepoState
 import app.kumepo.mobile.ui.theme.ButtonVariant
+import app.kumepo.mobile.ui.theme.CodeBlock
 import app.kumepo.mobile.ui.theme.ContentPadding
 import app.kumepo.mobile.ui.theme.GroupDivider
 import app.kumepo.mobile.ui.theme.KumepoButton
@@ -73,20 +86,30 @@ import app.kumepo.mobile.ui.theme.StatusBadge
 import app.kumepo.mobile.ui.theme.Tone
 import kotlinx.coroutines.launch
 
+/**
+ * Tab 3: 「我的」
+ *  - Top-right Gear icon opens dedicated 「设置」 screen.
+ *  - Houses Pepo personal status summary, Self-Hosted Relay Connection, and PC Runner Pairing / Devices.
+ */
 @Composable
-fun SettingsScreen(
+fun MeScreen(
     settings: AppSettings,
     store: KumepoStore,
+    agent: AgentState,
+    onOpenSettings: () -> Unit,
     onConnectionChanged: () -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val c = LocalKumepoColors.current
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     var syncTick by remember { mutableIntStateOf(0) }
     val openCount = store.tasks.count { it.status != "done" }
     val doneCount = store.tasks.count { it.status == "done" }
     val inboxCount = store.items.size
     val pepoState = if (doneCount > 0 && openCount == 0) PepoState.CELEBRATING else PepoState.IDLE
+    val pairUrl = settings.backendUrl ?: "<RELAY_URL>"
+    val pairCommand = "kumepo pair --url $pairUrl --code <CODE>\nkumepo start"
 
     Column(
         Modifier
@@ -98,6 +121,24 @@ fun SettingsScreen(
             title = "我的",
             eyebrow = if (settings.isConnected) (settings.workspaceName ?: "自托管工作区") else "本地优先模式",
             horizontalInset = 4.dp,
+            actions = {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(c.surface)
+                        .border(1.5.dp, c.hairline, CircleShape)
+                        .clickable(role = Role.Button, onClick = onOpenSettings),
+                ) {
+                    Icon(
+                        Icons.Outlined.Settings,
+                        contentDescription = "设置",
+                        tint = c.inkPrimary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            },
         )
 
         // Personal Pepo profile & real progress summary card
@@ -129,27 +170,7 @@ fun SettingsScreen(
             }
         }
 
-        SectionHeader("外观")
-        ListGroup {
-            Column(Modifier.padding(16.dp)) {
-                FieldLabel("主题")
-                SegmentedControl(
-                    options = listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色"),
-                    selected = settings.themeMode,
-                    onSelect = settings::updateTheme,
-                )
-            }
-            GroupDivider()
-            ListRow("紧凑列表", subtitle = "隐藏备注与次要信息，一屏显示更多任务") {
-                Switch(checked = settings.compactList, onCheckedChange = settings::updateCompact)
-            }
-            GroupDivider()
-            ListRow("减少动态效果", subtitle = "关闭按压缩放与过渡动画") {
-                Switch(checked = settings.reduceMotion, onCheckedChange = settings::updateReduceMotion)
-            }
-        }
-
-        SectionHeader("自托管实例", modifier = Modifier.padding(top = 16.dp))
+        SectionHeader("连接自托管实例")
         if (settings.isConnected) {
             val pending = remember(syncTick, store.tasks.size) { store.pendingSyncCount() }
             ListGroup {
@@ -192,56 +213,158 @@ fun SettingsScreen(
             }, onMessage = onMessage)
         }
 
-        SectionHeader("端侧语音转写", modifier = Modifier.padding(top = 16.dp))
+        // PC Pairing & Connected Computers (Runner Devices) — lives directly in 「我的」
+        SectionHeader(
+            title = "配对与连接电脑",
+            count = if (settings.isConnected) agent.runners.size else null,
+            modifier = Modifier.padding(top = 18.dp),
+        )
         ListGroup {
-            ListRow(
-                "whisper.cpp 原生库",
-                subtitle = if (WhisperNativeBridge.isNativeLoaded) "已加载，可离线转写" else "当前构建未包含原生库；录音会原样保存，可稍后转写或手动编辑",
-                leadingIcon = Icons.Outlined.GraphicEq,
-            ) {
-                StatusBadge(if (WhisperNativeBridge.isNativeLoaded) "可用" else "未包含", if (WhisperNativeBridge.isNativeLoaded) Tone.Success else Tone.Neutral)
+            if (settings.isConnected && agent.runners.isNotEmpty()) {
+                agent.runners.forEachIndexed { i, r ->
+                    if (i > 0) GroupDivider(52.dp)
+                    RunnerRow(r)
+                }
+                GroupDivider(0.dp)
             }
-            WhisperModelManager.catalog.forEach { m ->
-                val installed = remember(m.id) { WhisperModelManager.modelFile(context, m.id).let { it.exists() && it.length() > 0 } }
-                GroupDivider(50.dp)
-                ListRow(
-                    m.displayName,
-                    subtitle = "约 ${m.approxSizeMb} MB · ${m.languages} · 下载后校验 SHA-256",
-                    modifier = Modifier.padding(start = 34.dp),
-                ) { StatusBadge(if (installed) "已安装" else "未安装", if (installed) Tone.Success else Tone.Neutral) }
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    text = if (settings.isConnected && agent.runners.isNotEmpty()) "配对更多电脑" else "在电脑上配对 Kumepo Runner",
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = c.inkPrimary,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "所有 Coding Agent 和代码改动都在你自己的电脑上执行。先按 README 用 Cloudflare 免费套餐部署 Relay 并于上方连接，再在 Web 端生成配对码并在电脑运行：",
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp,
+                    color = c.inkSecondary,
+                )
+                Spacer(Modifier.height(12.dp))
+                CodeBlock {
+                    CodeLine("kumepo pair --url $pairUrl --code <CODE>", c.codeText)
+                    CodeLine("kumepo start", c.codeText)
+                }
+                Spacer(Modifier.height(10.dp))
+                KumepoButton(
+                    text = "复制配对命令",
+                    icon = Icons.Outlined.ContentCopy,
+                    variant = ButtonVariant.Secondary,
+                    compact = true,
+                    onClick = {
+                        clipboard.setText(AnnotatedString(pairCommand))
+                        onMessage("已复制配对命令")
+                    },
+                )
             }
         }
+    }
+}
 
-        SectionHeader("系统助手", modifier = Modifier.padding(top = 16.dp))
-        ListGroup {
-            ListRow("桌面小组件 · 快捷磁贴 · 分享菜单", subtitle = "已通过标准 Android 入口提供：速记、今日待办、Agent 状态")
-            OemAssistantRegistry.adapters.forEach { a ->
+/**
+ * Dedicated Settings screen opened via the top-right Gear icon in 「我的」.
+ */
+@Composable
+fun AppSettingsScreen(
+    settings: AppSettings,
+    store: KumepoStore,
+    onBack: () -> Unit,
+    onMessage: (String) -> Unit,
+) {
+    val c = LocalKumepoColors.current
+    val context = LocalContext.current
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(c.canvas)
+            .navigationBarsPadding(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 6.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回我的", tint = c.inkPrimary)
+            }
+            Text("设置", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary)
+        }
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 32.dp),
+        ) {
+            SectionHeader("外观")
+            ListGroup {
+                Column(Modifier.padding(16.dp)) {
+                    FieldLabel("主题")
+                    SegmentedControl(
+                        options = listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色"),
+                        selected = settings.themeMode,
+                        onSelect = settings::updateTheme,
+                    )
+                }
                 GroupDivider()
-                ListRow("${a.vendorName} ${a.assistantName}", subtitle = "深度语音调用待厂商开放；当前使用快捷方式与分享菜单") {
-                    StatusBadge("待验证", Tone.Neutral)
+                ListRow("紧凑列表", subtitle = "隐藏备注与次要信息，一屏显示更多任务") {
+                    Switch(checked = settings.compactList, onCheckedChange = settings::updateCompact)
+                }
+                GroupDivider()
+                ListRow("减少动态效果", subtitle = "关闭按压缩放与过渡动画") {
+                    Switch(checked = settings.reduceMotion, onCheckedChange = settings::updateReduceMotion)
                 }
             }
-        }
 
-        SectionHeader("体验", modifier = Modifier.padding(top = 16.dp))
-        ListGroup {
-            ListRow("载入示例任务", subtitle = "添加 4 条标注为「示例」的任务，方便试用各项交互") {
-                KumepoButton("载入", variant = ButtonVariant.Secondary, compact = true, onClick = {
-                    val today = Dates.today()
-                    store.addTask("示例 · 整理本周会议纪要并发给团队", today, priority = "high")
-                    store.addTask("示例 · 给折叠屏展开态补充双栏布局截图", today, priority = "medium", description = "检查键盘弹出时底部按钮是否被遮挡")
-                    store.addTask("示例 · 预约下周体检", today.plusDays(2))
-                    store.addTask("示例 · 读完《设计心理学》第三章", null, priority = "low")
-                    onMessage("已添加 4 条示例任务")
-                })
+            SectionHeader("端侧语音转写", modifier = Modifier.padding(top = 16.dp))
+            ListGroup {
+                ListRow(
+                    "whisper.cpp 原生库",
+                    subtitle = if (WhisperNativeBridge.isNativeLoaded) "已加载，可离线转写" else "当前构建未包含原生库；录音会原样保存，可稍后转写或手动编辑",
+                    leadingIcon = Icons.Outlined.GraphicEq,
+                ) {
+                    StatusBadge(if (WhisperNativeBridge.isNativeLoaded) "可用" else "未包含", if (WhisperNativeBridge.isNativeLoaded) Tone.Success else Tone.Neutral)
+                }
+                WhisperModelManager.catalog.forEach { m ->
+                    val installed = remember(m.id) { WhisperModelManager.modelFile(context, m.id).let { it.exists() && it.length() > 0 } }
+                    GroupDivider(50.dp)
+                    ListRow(
+                        m.displayName,
+                        subtitle = "约 ${m.approxSizeMb} MB · ${m.languages} · 下载后校验 SHA-256",
+                        modifier = Modifier.padding(start = 34.dp),
+                    ) { StatusBadge(if (installed) "已安装" else "未安装", if (installed) Tone.Success else Tone.Neutral) }
+                }
             }
-        }
 
-        SectionHeader("关于", modifier = Modifier.padding(top = 16.dp))
-        ListGroup {
-            ListRow("Kumepo ${BuildConfig.VERSION_NAME}", subtitle = "PolyForm Noncommercial 1.0.0 · 源码开放，商业使用需授权", leadingIcon = Icons.Outlined.Info)
-            GroupDivider(50.dp)
-            ListRow("数据存储", subtitle = if (settings.isConnected) "本机 SQLite + 你的 Cloudflare D1" else "仅保存在本机 SQLite，不会上传", leadingIcon = Icons.Outlined.CloudOff)
+            SectionHeader("系统快捷入口", modifier = Modifier.padding(top = 16.dp))
+            ListGroup {
+                ListRow("桌面小组件 · 快捷磁贴 · 系统分享", subtitle = "通过标准 Android 入口提供：速记、今日待办、截图分享与 Agent 状态")
+            }
+
+            SectionHeader("体验", modifier = Modifier.padding(top = 16.dp))
+            ListGroup {
+                ListRow("载入示例任务", subtitle = "添加 4 条标注为「示例」的任务，方便试用各项交互") {
+                    KumepoButton("载入", variant = ButtonVariant.Secondary, compact = true, onClick = {
+                        val today = Dates.today()
+                        store.addTask("示例 · 整理本周会议纪要并发给团队", today, priority = "high")
+                        store.addTask("示例 · 给折叠屏展开态补充双栏布局截图", today, priority = "medium", description = "检查键盘弹出时底部按钮是否被遮挡")
+                        store.addTask("示例 · 预约下周体检", today.plusDays(2))
+                        store.addTask("示例 · 读完《设计心理学》第三章", null, priority = "low")
+                        onMessage("已添加 4 条示例任务")
+                    })
+                }
+            }
+
+            SectionHeader("关于", modifier = Modifier.padding(top = 16.dp))
+            ListGroup {
+                ListRow("Kumepo ${BuildConfig.VERSION_NAME}", subtitle = "PolyForm Noncommercial 1.0.0 · 源码开放，商业使用需授权", leadingIcon = Icons.Outlined.Info)
+                GroupDivider(50.dp)
+                ListRow("数据存储", subtitle = if (settings.isConnected) "本机 SQLite + 你的 Cloudflare D1" else "仅保存在本机 SQLite，不会上传", leadingIcon = Icons.Outlined.CloudOff)
+            }
         }
     }
 }
@@ -267,8 +390,8 @@ private fun ConnectForm(
     ListGroup {
         Column(Modifier.padding(16.dp)) {
             Text(
-                "当前为本地模式，数据只在本机。连接你自己部署的 Kumepo Relay 后可多端同步、使用团队 Workspace 和远程 Agent。",
-                fontSize = 13.sp, lineHeight = 19.sp, color = c.inkSecondary,
+                "当前为本地模式，数据只在本机。连接你自己部署的 Kumepo Relay 后可多端同步、切换 Workspace 并配对电脑 Agent。",
+                fontSize = 13.5.sp, lineHeight = 20.sp, color = c.inkSecondary,
             )
             Spacer(Modifier.height(14.dp))
             FieldLabel("实例地址")

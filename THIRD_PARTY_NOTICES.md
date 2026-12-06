@@ -18,6 +18,8 @@ All direct npm/Android/Swift dependencies used by Kumepo are permissively licens
 - **Kotlin / Kotlinx Coroutines / Serialization** — Apache License 2.0
 - **OkHttp** — Apache License 2.0
 - **whisper.cpp** (`ggml-org/whisper.cpp`, optional native on-device ASR integration) — MIT License. Whisper base/tiny model weights are distributed by OpenAI under the MIT License; downloaded on demand with SHA-256 verification and never bundled without attribution.
+- **ChillRoundF (寒蝉全圆体)** (`Warren2060/ChillRound`, Copyright ChillType) — SIL Open Font License 1.1 (OFL-1.1). Bundled rounded CJK + Latin typeface for Android and Web typography.
+- **Nunito** (`google/fonts`, Copyright Vernon Adams et al.) — SIL Open Font License 1.1 (OFL-1.1). Bundled rounded Latin & numeral typeface for Web typography.
 
 ## 2. Studied Reference Projects (Architectural Study Only — Zero Code Copied)
 

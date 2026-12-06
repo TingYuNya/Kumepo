@@ -4,8 +4,8 @@ import { z } from "zod";
  * Kumepo Unified Intent Gateway Protocol (Section 17.1)
  *
  * Shared across Android App Shortcuts / Quick Settings Tile / Glance Widgets /
- * Share Sheet / OEM Assistant Adapters, iOS App Intents / Siri / WidgetKit,
- * and Desktop Global Shortcuts.
+ * Share Sheet / Deep Links, iOS App Intents / Siri / WidgetKit,
+ * and Desktop Global Shortcuts. (Non-iOS OEM voice assistants are not integrated.)
  *
  * Security Invariant: System assistants ONLY pass typed parameters into Kumepo.
  * Kumepo ALWAYS verifies authentication, workspace permissions, and explicit
@@ -32,8 +32,6 @@ export const IntentSourceSchema = z.enum([
   "tile",
   "share_sheet",
   "siri",
-  "google_assistant",
-  "oem_assistant",
   "watch",
   "desktop_hotkey",
   "deep_link",

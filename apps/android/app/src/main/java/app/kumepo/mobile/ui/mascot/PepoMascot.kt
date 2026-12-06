@@ -1,6 +1,6 @@
 package app.kumepo.mobile.ui.mascot
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -18,9 +18,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -97,6 +99,7 @@ private object PepoV2Paths {
 fun PepoMascot(
     state: PepoState = PepoState.IDLE,
     size: Dp = 56.dp,
+    frameless: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalKumepoColors.current
@@ -108,9 +111,9 @@ fun PepoMascot(
         val transition = rememberInfiniteTransition(label = "pepoV2Breathe")
         val v by transition.animateFloat(
             initialValue = 1f,
-            targetValue = 0.976f,
+            targetValue = 0.98f,
             animationSpec = infiniteRepeatable(
-                animation = tween(2400, easing = FastOutSlowInEasing),
+                animation = tween(2800, easing = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "breatheScaleY",
@@ -127,22 +130,33 @@ fun PepoMascot(
     Canvas(
         modifier = modifier
             .size(size)
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 0.85f)
+                scaleX = 1f + (1f - breatheY) * 0.45f
+                scaleY = breatheY
+            }
             .semantics { contentDescription = "Pepo ${state.label}" },
     ) {
         val scale = this.size.minDimension / 1536f
 
-        // Warm Coral rounded squircle container (per user README design guideline for contrast)
-        drawRoundRect(
-            color = containerColor,
-            topLeft = Offset.Zero,
-            size = this.size,
-            cornerRadius = CornerRadius(384f * scale, 384f * scale),
-        )
+        // Warm Coral rounded squircle container unless embedded directly on a Coral banner
+        if (!frameless) {
+            drawRoundRect(
+                color = containerColor,
+                topLeft = Offset.Zero,
+                size = this.size,
+                cornerRadius = CornerRadius(384f * scale, 384f * scale),
+            )
+        }
+
+        val innerScale = if (frameless) 1.24f else 1.06f
+        val innerOffsetX = if (frameless) -184f else -46f
+        val innerOffsetY = if (frameless) -170f else -30f
 
         withTransform({
             scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
-            translate(left = -46f, top = -30f)
-            scale(scaleX = 1.06f, scaleY = 1.06f, pivot = Offset.Zero)
+            translate(left = innerOffsetX, top = innerOffsetY)
+            scale(scaleX = innerScale, scaleY = innerScale, pivot = Offset.Zero)
         }) {
             if (state == PepoState.OFFLINE) {
                 // 16-rain umbrella & droplets above translated sleeping bear
@@ -155,67 +169,63 @@ fun PepoMascot(
                     drawPath(PepoV2Paths.sleepEyes, ink, style = Stroke(23f, cap = StrokeCap.Round))
                 }
             } else {
-                withTransform({
-                    scale(scaleX = 1f + (1f - breatheY) * 0.5f, scaleY = breatheY, pivot = Offset(768f, 1090f))
-                }) {
-                    if (state == PepoState.CELEBRATING) {
-                        drawPath(PepoV2Paths.donePaw, cream)
-                    }
-                    drawBaseBear(cream, blush, noseColor)
+                if (state == PepoState.CELEBRATING) {
+                    drawPath(PepoV2Paths.donePaw, cream)
+                }
+                drawBaseBear(cream, blush, noseColor)
 
-                    when (state) {
-                        PepoState.IDLE -> {
-                            drawPath(PepoV2Paths.sleepEyes, ink, style = Stroke(23f, cap = StrokeCap.Round))
-                        }
-                        PepoState.RECORDING -> {
-                            drawCircle(ink, radius = 21f, center = Offset(451f, 861f))
-                            drawCircle(ink, radius = 21f, center = Offset(739f, 861f))
-                            drawPath(PepoV2Paths.listenWaves, cream, style = Stroke(21f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                        }
-                        PepoState.ORGANIZING -> {
-                            drawPath(PepoV2Paths.happyEyes, ink, style = Stroke(23f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                            drawPath(PepoV2Paths.ideaSpark1, cream)
-                            drawPath(PepoV2Paths.ideaSpark2, cream)
-                            drawPath(PepoV2Paths.ideaSpark3, cream)
-                        }
-                        PepoState.CODING -> {
-                            drawPath(PepoV2Paths.focusEyes, ink, style = Stroke(23f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                            drawPath(PepoV2Paths.laptopOuter, Color(0xFF927A70))
-                            drawPath(PepoV2Paths.laptopScreen, Color(0xFFB5A095))
-                            drawRoundRect(Color(0xFF765E53), Offset(839f, 1016f), Size(389f, 35f), CornerRadius(17f))
-                            drawPath(PepoV2Paths.laptopSpark, cream)
-                            withTransform({
-                                translate(left = 902f, top = 1045f)
-                                rotate(degrees = -20f, pivot = Offset.Zero)
-                            }) {
-                                drawPath(PepoV2Paths.focusPaw, cream)
-                                drawPath(PepoV2Paths.focusPawMark, Color(0xFFE8D2C5), style = Stroke(10f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                            }
-                        }
-                        PepoState.VERIFYING -> {
-                            drawCircle(ink, radius = 20f, center = Offset(451f, 866f))
-                            drawCircle(ink, radius = 20f, center = Offset(739f, 866f))
-                            withTransform({
-                                translate(left = 659f, top = 967f)
-                                rotate(degrees = -20f, pivot = Offset.Zero)
-                            }) {
-                                drawOval(cream, Offset(-58f, -45f), Size(116f, 90f))
-                                drawPath(PepoV2Paths.thinkPawMark, Color(0xFFE8D2C5), style = Stroke(8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                            }
-                        }
-                        PepoState.APPROVAL -> {
-                            drawPath(PepoV2Paths.waitingEyes, ink, style = Stroke(22f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                        }
-                        PepoState.CELEBRATING -> {
-                            drawPath(PepoV2Paths.happyEyes, ink, style = Stroke(23f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                            drawCircle(cream, radius = 83f, center = Offset(1145f, 443f))
-                            drawPath(PepoV2Paths.doneCheck, Color(0xFF78947D), style = Stroke(21f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                        }
-                        PepoState.OFFLINE -> Unit
+                when (state) {
+                    PepoState.IDLE -> {
+                        drawPath(PepoV2Paths.sleepEyes, ink, style = Stroke(23f, cap = StrokeCap.Round))
                     }
+                    PepoState.RECORDING -> {
+                        drawCircle(ink, radius = 21f, center = Offset(451f, 861f))
+                        drawCircle(ink, radius = 21f, center = Offset(739f, 861f))
+                        drawPath(PepoV2Paths.listenWaves, cream, style = Stroke(21f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                    PepoState.ORGANIZING -> {
+                        drawPath(PepoV2Paths.happyEyes, ink, style = Stroke(23f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        drawPath(PepoV2Paths.ideaSpark1, cream)
+                        drawPath(PepoV2Paths.ideaSpark2, cream)
+                        drawPath(PepoV2Paths.ideaSpark3, cream)
+                    }
+                    PepoState.CODING -> {
+                        drawPath(PepoV2Paths.focusEyes, ink, style = Stroke(23f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        drawPath(PepoV2Paths.laptopOuter, Color(0xFF927A70))
+                        drawPath(PepoV2Paths.laptopScreen, Color(0xFFB5A095))
+                        drawRoundRect(Color(0xFF765E53), Offset(839f, 1016f), Size(389f, 35f), CornerRadius(17f))
+                        drawPath(PepoV2Paths.laptopSpark, cream)
+                        withTransform({
+                            translate(left = 902f, top = 1045f)
+                            rotate(degrees = -20f, pivot = Offset.Zero)
+                        }) {
+                            drawPath(PepoV2Paths.focusPaw, cream)
+                            drawPath(PepoV2Paths.focusPawMark, Color(0xFFE8D2C5), style = Stroke(10f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        }
+                    }
+                    PepoState.VERIFYING -> {
+                        drawCircle(ink, radius = 20f, center = Offset(451f, 866f))
+                        drawCircle(ink, radius = 20f, center = Offset(739f, 866f))
+                        withTransform({
+                            translate(left = 659f, top = 967f)
+                            rotate(degrees = -20f, pivot = Offset.Zero)
+                        }) {
+                            drawOval(cream, Offset(-58f, -45f), Size(116f, 90f))
+                            drawPath(PepoV2Paths.thinkPawMark, Color(0xFFE8D2C5), style = Stroke(8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        }
+                    }
+                    PepoState.APPROVAL -> {
+                        drawPath(PepoV2Paths.waitingEyes, ink, style = Stroke(22f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                    PepoState.CELEBRATING -> {
+                        drawPath(PepoV2Paths.happyEyes, ink, style = Stroke(23f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        drawCircle(cream, radius = 83f, center = Offset(1145f, 443f))
+                        drawPath(PepoV2Paths.doneCheck, Color(0xFF78947D), style = Stroke(21f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                    PepoState.OFFLINE -> Unit
                 }
 
-                // Post-mascot floating indicators (unchanged by breathe squash)
+                // Post-mascot floating indicators
                 when (state) {
                     PepoState.APPROVAL -> {
                         val gold = Color(0xFFE9B75D)

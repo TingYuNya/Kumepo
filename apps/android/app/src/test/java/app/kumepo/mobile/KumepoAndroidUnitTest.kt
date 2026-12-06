@@ -4,9 +4,10 @@ import app.kumepo.mobile.asr.PcmWavRecorder
 import app.kumepo.mobile.asr.WhisperModelManager
 import app.kumepo.mobile.asr.decodeWav16kToFloatArray
 import app.kumepo.mobile.media.ImageSanitizer
-import app.kumepo.mobile.system.OemAssistantRegistry
+import app.kumepo.mobile.system.KumepoIntentGateway
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -36,9 +37,8 @@ class KumepoAndroidUnitTest {
     }
 
     @Test
-    fun oemAssistantAdaptersReportHonestFallbackStatus() {
-        assertEquals(4, OemAssistantRegistry.adapters.size)
-        assertTrue(OemAssistantRegistry.adapters.all { it.fallbackNote.isNotBlank() })
+    fun intentGatewayReturnsNullForMissingIntent() {
+        assertNull(KumepoIntentGateway.parseAndroidIntent(null))
     }
 
     @Test

@@ -3,6 +3,7 @@ package app.kumepo.mobile.ui
 import android.app.Activity
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -75,9 +76,10 @@ import app.kumepo.mobile.ui.components.TaskDetailPane
 import app.kumepo.mobile.ui.components.TaskEditorSheet
 import app.kumepo.mobile.ui.screens.AgentScreen
 import app.kumepo.mobile.ui.screens.AgentState
+import app.kumepo.mobile.ui.screens.AppSettingsScreen
 import app.kumepo.mobile.ui.screens.CaptureScreen
+import app.kumepo.mobile.ui.screens.MeScreen
 import app.kumepo.mobile.ui.screens.PlanScreen
-import app.kumepo.mobile.ui.screens.SettingsScreen
 import app.kumepo.mobile.ui.theme.KumepoTheme
 import app.kumepo.mobile.ui.theme.LocalKumepoColors
 import kotlinx.coroutines.delay
@@ -247,15 +249,17 @@ fun KumepoAndroidApp(
         val route = backStack?.destination?.route ?: "plan"
         val isRoot = DOCK_TABS.any { it.route == route }
 
+        val fluidEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+        val navDur = if (settings.reduceMotion) 0 else 240
         val content: @Composable (Modifier) -> Unit = { mod ->
             NavHost(
                 navController = nav,
                 startDestination = "plan",
                 modifier = mod,
-                enterTransition = { fadeIn(tween(160)) },
-                exitTransition = { fadeOut(tween(120)) },
-                popEnterTransition = { fadeIn(tween(160)) },
-                popExitTransition = { fadeOut(tween(120)) },
+                enterTransition = { fadeIn(tween(navDur, easing = fluidEase)) },
+                exitTransition = { fadeOut(tween((navDur * 0.75f).toInt(), easing = fluidEase)) },
+                popEnterTransition = { fadeIn(tween(navDur, easing = fluidEase)) },
+                popExitTransition = { fadeOut(tween((navDur * 0.75f).toInt(), easing = fluidEase)) },
             ) {
                 composable("plan") {
                     ListDetail(expanded, store, selectedId, settings, ::delete, ::dispatch) {
@@ -278,24 +282,48 @@ fun KumepoAndroidApp(
                         state = agent,
                         dispatchPrompt = dispatchPrompt,
                         onDispatchConsumed = { dispatchPrompt = null },
-                        onOpenSettings = { nav.navigateTab("me") },
+                        onSwitchWorkspace = { ws ->
+                            val url = settings.backendUrl ?: return@AgentScreen
+                            settings.saveConnection(url, ws.id, ws.name, settings.userName)
+                            store.reload()
+                            selectedId = null
+                            appScope.launch { agent.refresh() }
+                            message("已切换到 ${ws.name}")
+                        },
+                        onOpenPairing = { nav.navigateTab("me") },
                         onMessage = ::message,
                     )
                 }
                 composable("me") {
-                    SettingsScreen(
+                    MeScreen(
                         settings = settings,
                         store = store,
+                        agent = agent,
+                        onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } },
                         onConnectionChanged = { store.reload(); selectedId = null },
                         onMessage = ::message,
                     )
                 }
                 composable(
-                    "capture",
-                    enterTransition = { slideInVertically(tween(220)) { it / 6 } + fadeIn(tween(180)) },
+                    "settings",
+                    enterTransition = { slideInVertically(tween(if (settings.reduceMotion) 0 else 260, easing = fluidEase)) { it / 10 } + fadeIn(tween(navDur, easing = fluidEase)) },
                     exitTransition = { ExitTransition.None },
                     popEnterTransition = { EnterTransition.None },
-                    popExitTransition = { slideOutVertically(tween(200)) { it / 6 } + fadeOut(tween(160)) },
+                    popExitTransition = { slideOutVertically(tween(if (settings.reduceMotion) 0 else 200, easing = fluidEase)) { it / 10 } + fadeOut(tween((navDur * 0.8f).toInt(), easing = fluidEase)) },
+                ) {
+                    AppSettingsScreen(
+                        settings = settings,
+                        store = store,
+                        onBack = { nav.popBackStack() },
+                        onMessage = ::message,
+                    )
+                }
+                composable(
+                    "capture",
+                    enterTransition = { slideInVertically(tween(if (settings.reduceMotion) 0 else 280, easing = fluidEase)) { it / 8 } + fadeIn(tween(navDur, easing = fluidEase)) },
+                    exitTransition = { ExitTransition.None },
+                    popEnterTransition = { EnterTransition.None },
+                    popExitTransition = { slideOutVertically(tween(if (settings.reduceMotion) 0 else 220, easing = fluidEase)) { it / 8 } + fadeOut(tween((navDur * 0.8f).toInt(), easing = fluidEase)) },
                 ) {
                     CaptureScreen(
                         store = store,

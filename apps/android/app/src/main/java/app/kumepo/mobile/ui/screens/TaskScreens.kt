@@ -154,20 +154,23 @@ fun PlanScreen(
             }
             val bannerSubtitle = when (subTab) {
                 "all" -> "${openTasks.size} 项未完成 · ${all.count { it.status == "done" }} 项已完成"
-                "inbox" -> if (inboxCount == 0) "语音、截图和随手灵感会暂存在这里" else "$inboxCount 条待整理灵感，可一键转为待办"
+                "inbox" -> if (inboxCount == 0) "语音、截图和灵感会暂存在这里" else "$inboxCount 条待整理灵感，一键转为待办"
                 else -> when {
-                    totalToday == 0 && overdue.isEmpty() -> "今天还没有安排"
-                    todayOpen.isEmpty() && overdue.isEmpty() -> "今天的 $totalToday 项已全部完成"
-                    else -> "剩余 ${todayOpen.size + overdue.size} 项 · 已完成 ${doneToday.size} 项"
+                    agent.approvals.isNotEmpty() -> "有 ${agent.approvals.size} 项 Agent 操作等你审批"
+                    agent.activeRuns > 0 -> "电脑上有 ${agent.activeRuns} 个 Agent 正在工作"
+                    totalToday == 0 && overdue.isEmpty() -> "今天想先完成什么？点右下角 + 记下来"
+                    todayOpen.isEmpty() && overdue.isEmpty() -> "太棒了！今天的 $totalToday 项已全部完成"
+                    overdue.isNotEmpty() -> "剩余 ${todayOpen.size + overdue.size} 项 · 含 ${overdue.size} 项逾期"
+                    else -> "剩余 ${todayOpen.size} 项 · 已完成 ${doneToday.size} 项"
                 }
             }
             KumepoUnitBanner(
                 eyebrow = "${Dates.headerLabel(today)} · ${settings.workspaceName ?: "本地"}",
                 title = bannerTitle,
                 subtitle = bannerSubtitle,
-                trailingIcon = Icons.Outlined.Mic,
-                trailingContentDesc = "快捷录音",
-                onTrailingClick = { onOpenCapture("note", true) },
+                trailingContent = {
+                    PepoMascot(state = pepo, size = 76.dp, frameless = true)
+                },
                 modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
             )
         }
@@ -184,38 +187,6 @@ fun PlanScreen(
 
         when (subTab) {
             "today" -> {
-                item(key = "pepo_bubble") {
-                    val bubbleText = when {
-                        agent.approvals.isNotEmpty() -> "有 ${agent.approvals.size} 项 Agent 操作等你审批"
-                        agent.activeRuns > 0 -> "电脑上有 ${agent.activeRuns} 个 Agent 正在工作"
-                        totalToday == 0 && overdue.isEmpty() -> "今天想先完成什么？点右下角「+」或直接在下方记下来。"
-                        todayOpen.isEmpty() && overdue.isEmpty() -> "太棒了！今天的任务已经全部搞定。"
-                        overdue.isNotEmpty() -> "有 ${overdue.size} 项逾期任务，可以先处理或移到今天。"
-                        else -> "还有 ${todayOpen.size} 项待办，一项一项来！"
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
-                    ) {
-                        PepoMascot(pepo, size = 54.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Surface(
-                            shape = KumepoShapes.control,
-                            color = c.surface,
-                            border = BorderStroke(2.dp, c.hairline),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = bubbleText,
-                                fontSize = 15.sp,
-                                lineHeight = 21.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = c.inkPrimary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                            )
-                        }
-                    }
-                }
                 if (settings.isConnected && (agent.activeRuns > 0 || agent.approvals.isNotEmpty())) {
                     item(key = "agent_strip") {
                         ListGroup(Modifier.padding(bottom = 10.dp)) {

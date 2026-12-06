@@ -39,6 +39,7 @@ class RelayClient(private val settings: AppSettings) {
     )
     data class Run(
         val id: String,
+        val projectId: String,
         val status: String,
         val prompt: String,
         val adapterId: String,
@@ -209,6 +210,7 @@ class RelayClient(private val settings: AppSettings) {
             val r = arr.getJSONObject(i)
             Run(
                 id = r.optString("id"),
+                projectId = r.optString("project_id"),
                 status = r.optString("status"),
                 prompt = r.optString("prompt"),
                 adapterId = r.optString("adapter_id"),

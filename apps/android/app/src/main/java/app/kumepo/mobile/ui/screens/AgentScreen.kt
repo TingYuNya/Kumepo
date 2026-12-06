@@ -1,5 +1,12 @@
 package app.kumepo.mobile.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,12 +32,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -38,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,9 +56,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +69,7 @@ import app.kumepo.mobile.data.RelayClient
 import app.kumepo.mobile.ui.Dates
 import app.kumepo.mobile.ui.components.EmptyState
 import app.kumepo.mobile.ui.components.FieldLabel
+import app.kumepo.mobile.ui.mascot.PepoMascot
 import app.kumepo.mobile.ui.mascot.PepoState
 import app.kumepo.mobile.ui.theme.ButtonVariant
 import app.kumepo.mobile.ui.theme.CodeBlock
@@ -65,12 +77,15 @@ import app.kumepo.mobile.ui.theme.ContentPadding
 import app.kumepo.mobile.ui.theme.GroupDivider
 import app.kumepo.mobile.ui.theme.KumepoButton
 import app.kumepo.mobile.ui.theme.KumepoChip
+import app.kumepo.mobile.ui.theme.KumepoFluidEase
 import app.kumepo.mobile.ui.theme.KumepoShapes
 import app.kumepo.mobile.ui.theme.ListGroup
 import app.kumepo.mobile.ui.theme.LocalKumepoColors
+import app.kumepo.mobile.ui.theme.LocalReduceMotion
 import app.kumepo.mobile.ui.theme.PageHeader
 import app.kumepo.mobile.ui.theme.SectionHeader
 import app.kumepo.mobile.ui.theme.SegmentedControl
+import app.kumepo.mobile.ui.theme.SmoothLoadingBar
 import app.kumepo.mobile.ui.theme.StatusBadge
 import app.kumepo.mobile.ui.theme.Tone
 import kotlinx.coroutines.launch
@@ -78,6 +93,7 @@ import kotlinx.coroutines.launch
 /** Live Agent state fetched from the user's own relay. Nothing here is simulated. */
 class AgentState(private val settings: AppSettings) {
     val client = RelayClient(settings)
+    val workspaces = mutableStateListOf<RelayClient.Workspace>()
     val projects = mutableStateListOf<RelayClient.Project>()
     val providers = mutableStateListOf<RelayClient.Provider>()
     val runners = mutableStateListOf<RelayClient.Runner>()
@@ -89,6 +105,7 @@ class AgentState(private val settings: AppSettings) {
 
     val activeRuns: Int get() = runs.count { it.status in ACTIVE }
     val onlineRunners: Int get() = runners.count { it.status == "online" && !it.revoked }
+    val hasPairedRunner: Boolean get() = runners.any { !it.revoked }
 
     /** Real selectable models aggregated from paired Runner agents and Workspace Providers. */
     val availableModels: List<String>
@@ -111,6 +128,10 @@ class AgentState(private val settings: AppSettings) {
             val ap = client.approvals(ws, "pending")
             val prjs = runCatching { client.projects(ws) }.getOrDefault(emptyList())
             val prvs = runCatching { client.providers(ws) }.getOrDefault(emptyList())
+            val wss = runCatching { client.me().workspaces }.getOrDefault(emptyList())
+            if (wss.isNotEmpty()) {
+                workspaces.clear(); workspaces.addAll(wss)
+            }
             projects.clear(); projects.addAll(prjs)
             providers.clear(); providers.addAll(prvs)
             runners.clear(); runners.addAll(r)
@@ -132,7 +153,8 @@ class AgentState(private val settings: AppSettings) {
     }
 
     fun clear() {
-        projects.clear(); providers.clear(); runners.clear(); runs.clear(); approvals.clear()
+        workspaces.clear(); projects.clear(); providers.clear()
+        runners.clear(); runs.clear(); approvals.clear()
         error = null; lastUpdated = null
     }
 
@@ -160,6 +182,11 @@ private fun riskTone(risk: String): Pair<String, Tone> = when (risk) {
     else -> "低风险" to Tone.Neutral
 }
 
+/**
+ * Agent Workspace Screen:
+ *  - Unpaired / disconnected -> centered Pepo card with one prominent button to go pair PC in 「我的」.
+ *  - Connected & paired -> Workspace selector + expandable/collapsible Project cards containing real conversations (Runs).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AgentScreen(
@@ -167,122 +194,160 @@ fun AgentScreen(
     state: AgentState,
     dispatchPrompt: String?,
     onDispatchConsumed: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onSwitchWorkspace: (RelayClient.Workspace) -> Unit,
+    onOpenPairing: () -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val c = LocalKumepoColors.current
     val scope = rememberCoroutineScope()
     var openRun by remember { mutableStateOf<RelayClient.Run?>(null) }
     var showDispatch by remember { mutableStateOf(false) }
+    var dispatchProjectId by remember { mutableStateOf<String?>(null) }
     var busyApproval by remember { mutableStateOf<String?>(null) }
+    val expandedProjects = remember { mutableStateMapOf<String, Boolean>() }
 
     LaunchedEffect(dispatchPrompt) {
-        if (dispatchPrompt != null && settings.isConnected) showDispatch = true
+        if (dispatchPrompt != null && settings.isConnected) {
+            dispatchProjectId = settings.lastProjectId.ifBlank { state.projects.firstOrNull()?.id }
+            showDispatch = true
+        }
     }
 
-    if (!settings.isConnected) {
+    // Unconnected or unpaired -> clean centered call-to-action to pair PC in 「我的」
+    val awaitingPair = !settings.isConnected || (state.lastUpdated != null && !state.hasPairedRunner)
+    if (awaitingPair) {
         Column(
-            Modifier
+            modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 120.dp),
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 110.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            PageHeader("Agent", eyebrow = "远程项目与模型协作")
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                // Project & Model selector preview (honest offline state — zero fake models/projects)
-                AgentContextSelectorCard(
-                    connected = false,
-                    projects = emptyList(),
-                    models = emptyList(),
-                    selectedProjectId = settings.lastProjectId,
-                    selectedModelId = settings.lastModelId,
-                    onSelectProject = settings::updateLastProject,
-                    onSelectModel = settings::updateLastModel,
-                    onOpenConnect = onOpenSettings,
-                )
-                Spacer(Modifier.height(14.dp))
-                ListGroup {
-                    EmptyState(
-                        title = "尚未连接实例",
-                        message = "Agent 在你自己的电脑或服务器上运行。连接自托管的 Kumepo Relay 后，即可在这里切换真实项目、模型、查看运行日志与审批。",
-                        state = PepoState.OFFLINE,
-                        actionLabel = "前往「我的」连接实例",
-                        onAction = onOpenSettings,
+            PageHeader("Agent", eyebrow = "工作区 · 项目对话", horizontalInset = 0.dp)
+            Spacer(Modifier.weight(1f))
+            ListGroup(Modifier.fillMaxWidth()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 34.dp),
+                ) {
+                    PepoMascot(
+                        state = if (!settings.isConnected) PepoState.OFFLINE else PepoState.APPROVAL,
+                        size = 86.dp,
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = if (!settings.isConnected) "还没有配对电脑" else "等待配对电脑 Runner",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c.inkPrimary,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (!settings.isConnected) {
+                            "连接自托管实例并配对你的电脑后，即可在这里切换 Workspace、按项目展开 Agent 对话与审批。"
+                        } else {
+                            "已连接工作区「${settings.workspaceName ?: ""}」，前往「我的」配对电脑后即可发起项目对话。"
+                        },
+                        fontSize = 14.5.sp,
+                        lineHeight = 22.sp,
+                        color = c.inkSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    KumepoButton(
+                        text = "去配对电脑",
+                        onClick = onOpenPairing,
+                        modifier = Modifier.fillMaxWidth(0.76f),
                     )
                 }
-                SectionHeader("接入步骤", modifier = Modifier.padding(top = 12.dp))
-                ListGroup {
-                    SetupStep(1, "部署 Relay", "按 README 用 Cloudflare 免费套餐部署 Worker + D1。")
-                    GroupDivider(52.dp)
-                    SetupStep(2, "连接本机", "在底栏「我的 › 自托管实例」填写地址与访问令牌。")
-                    GroupDivider(52.dp)
-                    SetupStep(3, "配对电脑", "在电脑上运行下列命令，并授权项目目录。")
-                    CodeBlock(Modifier.padding(start = 52.dp, end = 16.dp, bottom = 14.dp)) {
-                        CodeLine("kumepo pair --url <RELAY_URL> --code <CODE>", c.codeText)
-                        CodeLine("kumepo start", c.codeText)
-                    }
-                }
             }
+            Spacer(Modifier.weight(1.2f))
         }
         return
     }
 
+    // Group real conversations (runs) under each real Project
+    val projectIds = state.projects.map { it.id }.toSet()
+    val runsByProject = state.runs.groupBy { it.projectId }
+    val uncategorizedRuns = state.runs.filter { it.projectId.isBlank() || it.projectId !in projectIds }
+
     LazyColumn(contentPadding = ContentPadding, modifier = Modifier.fillMaxSize()) {
-        item {
+        item(key = "header") {
             PageHeader(
                 title = "Agent",
-                eyebrow = settings.workspaceName ?: "Workspace",
+                eyebrow = "${state.onlineRunners}/${state.runners.size} 台电脑在线",
                 horizontalInset = 4.dp,
                 actions = {
                     IconButton(onClick = { scope.launch { state.refresh() } }) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "刷新", tint = c.inkSecondary)
                     }
-                    KumepoButton("新建", icon = Icons.Outlined.Add, compact = true, onClick = { showDispatch = true })
+                    KumepoButton(
+                        "新对话",
+                        icon = Icons.Outlined.Add,
+                        compact = true,
+                        onClick = {
+                            dispatchProjectId = settings.lastProjectId.ifBlank { state.projects.firstOrNull()?.id }
+                            showDispatch = true
+                        },
+                    )
                 },
             )
         }
-        item {
-            if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = c.accent, trackColor = Color.Transparent)
-            else Spacer(Modifier.height(2.dp))
+        item(key = "loader") {
+            SmoothLoadingBar(visible = state.loading, modifier = Modifier.padding(bottom = 4.dp))
         }
         state.error?.let { err ->
-            item {
-                ListGroup(Modifier.padding(top = 8.dp)) {
+            item(key = "err") {
+                ListGroup(Modifier.padding(bottom = 10.dp)) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.WarningAmber, null, tint = c.danger, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text(err, fontSize = 13.sp, color = c.inkPrimary, modifier = Modifier.weight(1f))
+                        Text(err, fontSize = 13.5.sp, color = c.inkPrimary, modifier = Modifier.weight(1f))
                         KumepoButton("重试", variant = ButtonVariant.Secondary, compact = true, onClick = { scope.launch { state.refresh() } })
                     }
                 }
             }
         }
-        item {
-            AgentContextSelectorCard(
-                connected = true,
-                projects = state.projects,
-                models = state.availableModels,
-                selectedProjectId = settings.lastProjectId,
-                selectedModelId = settings.lastModelId,
-                onSelectProject = settings::updateLastProject,
-                onSelectModel = settings::updateLastModel,
-                onOpenConnect = onOpenSettings,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-        item {
-            ListGroup(Modifier.padding(top = 12.dp)) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-                    Stat("在线 Runner", "${state.onlineRunners}/${state.runners.size}", Modifier.weight(1f))
-                    Stat("运行中", "${state.activeRuns}", Modifier.weight(1f))
-                    Stat("待审批", "${state.approvals.size}", Modifier.weight(1f), highlight = state.approvals.isNotEmpty())
+
+        // Workspace switcher bar
+        item(key = "workspace_switcher") {
+            val wsList = if (state.workspaces.isNotEmpty()) {
+                state.workspaces
+            } else {
+                listOfNotNull(
+                    settings.workspaceId?.let {
+                        RelayClient.Workspace(it, settings.workspaceName ?: it, "")
+                    },
+                )
+            }
+            if (wsList.isNotEmpty()) {
+                SectionHeader("Workspace", count = wsList.size)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 12.dp),
+                ) {
+                    wsList.forEach { ws ->
+                        KumepoChip(
+                            label = ws.name,
+                            selected = ws.id == settings.workspaceId,
+                            onClick = {
+                                if (ws.id != settings.workspaceId) {
+                                    onSwitchWorkspace(ws)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
 
+        // Pending approvals (shown right at top when action is needed)
         if (state.approvals.isNotEmpty()) {
-            item { SectionHeader("待审批", count = state.approvals.size, modifier = Modifier.padding(top = 12.dp)) }
-            items(state.approvals, key = { it.id }) { a ->
+            item(key = "h_approvals") { SectionHeader("待审批", count = state.approvals.size) }
+            items(state.approvals, key = { "ap_${it.id}" }) { a ->
                 ApprovalCard(
                     approval = a,
                     busy = busyApproval == a.id,
@@ -305,52 +370,74 @@ fun AgentScreen(
             }
         }
 
-        item { SectionHeader("运行记录", count = state.runs.size, modifier = Modifier.padding(top = 12.dp)) }
-        item {
-            ListGroup {
-                if (state.runs.isEmpty()) {
+        // Expandable / Collapsible Projects & nested Conversations
+        item(key = "h_projects") {
+            SectionHeader("项目与对话", count = state.projects.size)
+        }
+
+        if (state.projects.isEmpty() && uncategorizedRuns.isEmpty()) {
+            item(key = "empty_projects") {
+                ListGroup {
                     EmptyState(
-                        title = if (state.lastUpdated == null) "正在加载…" else "还没有运行记录",
-                        message = "从任务详情或右上角「新建」把工作交给电脑上的 Agent。",
+                        title = if (state.lastUpdated == null) "正在加载项目…" else "还没有项目对话",
+                        message = "在 Web 端创建项目，或点击右上角「新对话」直接向电脑上的 Agent 发起任务。",
                         state = PepoState.IDLE,
+                        actionLabel = "发起新对话",
+                        onAction = {
+                            dispatchProjectId = settings.lastProjectId
+                            showDispatch = true
+                        },
                     )
-                } else {
-                    state.runs.take(30).forEachIndexed { i, r ->
-                        if (i > 0) GroupDivider()
-                        RunRow(r, runnerName = state.runners.firstOrNull { it.id == r.runnerId }?.name) { openRun = r }
-                    }
+                }
+            }
+        } else {
+            items(state.projects, key = { "prj_${it.id}" }) { project ->
+                val projectRuns = runsByProject[project.id].orEmpty()
+                val isExpanded = expandedProjects.getOrPut(project.id) { true }
+                ProjectConversationCard(
+                    name = project.name,
+                    subtitle = project.repoRef?.takeIf { it.isNotBlank() } ?: project.description.takeIf { it.isNotBlank() },
+                    runs = projectRuns,
+                    runners = state.runners,
+                    expanded = isExpanded,
+                    onToggleExpand = { expandedProjects[project.id] = !isExpanded },
+                    onNewChat = {
+                        dispatchProjectId = project.id
+                        settings.updateLastProject(project.id)
+                        showDispatch = true
+                    },
+                    onOpenRun = { openRun = it },
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+
+            if (uncategorizedRuns.isNotEmpty()) {
+                item(key = "prj_other") {
+                    val isExpanded = expandedProjects.getOrPut("__other__") { true }
+                    ProjectConversationCard(
+                        name = "其他对话",
+                        subtitle = "未归属到项目的运行记录",
+                        runs = uncategorizedRuns,
+                        runners = state.runners,
+                        expanded = isExpanded,
+                        onToggleExpand = { expandedProjects["__other__"] = !isExpanded },
+                        onNewChat = {
+                            dispatchProjectId = settings.lastProjectId
+                            showDispatch = true
+                        },
+                        onOpenRun = { openRun = it },
+                    )
                 }
             }
         }
 
-        item { SectionHeader("设备", count = state.runners.size, modifier = Modifier.padding(top = 12.dp)) }
-        item {
-            ListGroup {
-                if (state.runners.isEmpty()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("尚未配对 Runner", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.inkPrimary)
-                        Spacer(Modifier.height(4.dp))
-                        Text("在 Web 端「设备」页生成配对码，然后在电脑上运行：", fontSize = 13.sp, color = c.inkSecondary)
-                        Spacer(Modifier.height(10.dp))
-                        CodeBlock {
-                            CodeLine("kumepo pair --url ${settings.backendUrl} --code <CODE>", c.codeText)
-                        }
-                    }
-                } else {
-                    state.runners.forEachIndexed { i, r ->
-                        if (i > 0) GroupDivider(52.dp)
-                        RunnerRow(r)
-                    }
-                }
-            }
-        }
-        item {
+        item(key = "footer") {
             state.lastUpdated?.let {
                 Text(
                     "更新于 ${Dates.relativeTime(java.time.Instant.ofEpochMilli(it).toString())} · 每 15 秒自动刷新",
                     fontSize = 12.sp,
                     color = c.inkTertiary,
-                    modifier = Modifier.padding(top = 12.dp, start = 4.dp),
+                    modifier = Modifier.padding(top = 8.dp, start = 4.dp),
                 )
             }
         }
@@ -369,12 +456,13 @@ fun AgentScreen(
         DispatchSheet(
             state = state,
             settings = settings,
+            initialProjectId = dispatchProjectId ?: settings.lastProjectId,
             initialPrompt = dispatchPrompt.orEmpty(),
             onDismiss = { showDispatch = false; onDispatchConsumed() },
             onCreated = {
                 showDispatch = false
                 onDispatchConsumed()
-                onMessage("已创建运行，等待 Runner 领取")
+                onMessage("已创建对话，等待电脑 Runner 领取")
                 scope.launch { state.refresh() }
             },
         )
@@ -382,104 +470,109 @@ fun AgentScreen(
 }
 
 @Composable
-private fun AgentContextSelectorCard(
-    connected: Boolean,
-    projects: List<RelayClient.Project>,
-    models: List<String>,
-    selectedProjectId: String,
-    selectedModelId: String,
-    onSelectProject: (String) -> Unit,
-    onSelectModel: (String) -> Unit,
-    onOpenConnect: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun ProjectConversationCard(
+    name: String,
+    subtitle: String?,
+    runs: List<RelayClient.Run>,
+    runners: List<RelayClient.Runner>,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onNewChat: () -> Unit,
+    onOpenRun: (RelayClient.Run) -> Unit,
 ) {
     val c = LocalKumepoColors.current
-    ListGroup(modifier = modifier) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text("项目与模型", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary, modifier = Modifier.weight(1f))
-                StatusBadge(if (connected) "已联动" else "未连接", if (connected) Tone.Success else Tone.Neutral)
+    val reduceMotion = LocalReduceMotion.current
+    val chevronRot by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(if (reduceMotion) 0 else 220, easing = KumepoFluidEase),
+        label = "prjChevron",
+    )
+
+    ListGroup {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleExpand)
+                .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(KumepoShapes.chip)
+                    .background(c.accentSoft),
+            ) {
+                Icon(Icons.Outlined.Folder, contentDescription = null, tint = c.accent, modifier = Modifier.size(21.dp))
             }
-            Spacer(Modifier.height(12.dp))
-            FieldLabel("当前项目")
-            if (!connected) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(KumepoShapes.control)
-                        .background(c.surfaceMuted)
-                        .clickable(onClick = onOpenConnect)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Text("连接自托管实例后可选择工作区项目", fontSize = 13.5.sp, color = c.inkSecondary, modifier = Modifier.weight(1f))
-                    Text("去连接", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.accent)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = name,
+                        fontSize = 16.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c.inkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    StatusBadge("${runs.size} 对话", if (runs.any { it.status in AgentState.ACTIVE }) Tone.Accent else Tone.Neutral)
                 }
-            } else if (projects.isEmpty()) {
-                Text("当前工作区还没有项目，请先在 Web 端「项目」页创建。", fontSize = 13.5.sp, color = c.inkSecondary)
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    projects.forEach { p ->
-                        KumepoChip(
-                            label = p.name,
-                            selected = selectedProjectId == p.id || (selectedProjectId.isBlank() && p == projects.first()),
-                            onClick = { onSelectProject(p.id) },
-                        )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        fontSize = 12.5.sp,
+                        color = c.inkTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            IconButton(onClick = onNewChat) {
+                Icon(Icons.Outlined.Add, contentDescription = "在此项目新建对话", tint = c.accent, modifier = Modifier.size(22.dp))
+            }
+            Icon(
+                Icons.Outlined.ExpandMore,
+                contentDescription = if (expanded) "折叠对话" else "展开对话",
+                tint = c.inkTertiary,
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .size(22.dp)
+                    .graphicsLayer { rotationZ = chevronRot },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(if (reduceMotion) 0 else 240, easing = KumepoFluidEase)) +
+                fadeIn(tween(if (reduceMotion) 0 else 200, easing = KumepoFluidEase)),
+            exit = shrinkVertically(tween(if (reduceMotion) 0 else 200, easing = KumepoFluidEase)) +
+                fadeOut(tween(if (reduceMotion) 0 else 160, easing = KumepoFluidEase)),
+        ) {
+            Column {
+                GroupDivider(0.dp)
+                if (runs.isEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onNewChat)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Text("该项目还没有对话，点击开始第一条任务", fontSize = 13.5.sp, color = c.inkTertiary, modifier = Modifier.weight(1f))
+                        Text("+ 新对话", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.accent)
                     }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            FieldLabel("默认模型")
-            if (!connected) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(KumepoShapes.control)
-                        .background(c.surfaceMuted)
-                        .clickable(onClick = onOpenConnect)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Text("配对电脑 Runner 或配置 Provider 后自动加载可用模型", fontSize = 13.5.sp, color = c.inkSecondary, modifier = Modifier.weight(1f))
-                }
-            } else if (models.isEmpty()) {
-                Text("暂无已上报模型，配对电脑 Runner 或在 Web 端配置 Provider 后显示。", fontSize = 13.5.sp, color = c.inkSecondary)
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    KumepoChip("跟随 Runner 默认", selectedModelId.isBlank(), onClick = { onSelectModel("") })
-                    models.forEach { m ->
-                        KumepoChip(m, selectedModelId == m, onClick = { onSelectModel(m) })
+                } else {
+                    runs.take(20).forEachIndexed { i, r ->
+                        if (i > 0) GroupDivider(16.dp)
+                        RunRow(r, runnerName = runners.firstOrNull { it.id == r.runnerId }?.name) { onOpenRun(r) }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SetupStep(n: Int, title: String, body: String) {
-    val c = LocalKumepoColors.current
-    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(26.dp).clip(CircleShape).background(c.accentSoft),
-        ) { Text("$n", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = c.accent) }
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.inkPrimary)
-            Spacer(Modifier.height(3.dp))
-            Text(body, fontSize = 14.5.sp, lineHeight = 20.sp, color = c.inkSecondary)
-        }
-    }
-}
-
-@Composable
-private fun Stat(label: String, value: String, modifier: Modifier, highlight: Boolean = false) {
-    val c = LocalKumepoColors.current
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = if (highlight) c.warning else c.inkPrimary)
-        Spacer(Modifier.height(3.dp))
-        Text(label, fontSize = 13.5.sp, color = c.inkTertiary)
     }
 }
 
@@ -506,16 +599,16 @@ private fun ApprovalCard(
     ListGroup {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(approval.toolName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary, modifier = Modifier.weight(1f))
+                Text(approval.toolName, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary, modifier = Modifier.weight(1f))
                 StatusBadge(riskLabel, riskT)
             }
             Spacer(Modifier.height(4.dp))
-            Text("${approval.agentName} · 运行 ${approval.runId.takeLast(6)}", fontSize = 12.sp, color = c.inkTertiary)
+            Text("${approval.agentName} · 运行 ${approval.runId.takeLast(6)}", fontSize = 12.5.sp, color = c.inkTertiary)
             Spacer(Modifier.height(10.dp))
             CodeBlock { CodeLine(approval.commandOrScope, c.codeText) }
             if (approval.reason.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
-                Text(approval.reason, fontSize = 13.sp, lineHeight = 18.sp, color = c.inkSecondary)
+                Text(approval.reason, fontSize = 13.5.sp, lineHeight = 19.sp, color = c.inkSecondary)
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -553,21 +646,21 @@ private fun RunRow(run: RelayClient.Run, runnerName: String?, onClick: () -> Uni
             Text(Dates.relativeTime(run.updatedAt), fontSize = 12.sp, color = c.inkTertiary)
         }
         Spacer(Modifier.height(6.dp))
-        Text(run.prompt, fontSize = 16.sp, lineHeight = 22.sp, color = c.inkPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(run.prompt, fontSize = 15.5.sp, lineHeight = 22.sp, color = c.inkPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val extra = listOfNotNull(runnerName, run.diffSummary?.let { "Diff $it" }, run.testSummary?.let { "测试 $it" })
         if (extra.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
-            Text(extra.joinToString(" · "), fontSize = 12.sp, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(extra.joinToString(" · "), fontSize = 12.5.sp, color = c.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         run.errorMessage?.let {
             Spacer(Modifier.height(4.dp))
-            Text(it, fontSize = 12.sp, color = c.danger, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(it, fontSize = 12.5.sp, color = c.danger, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun RunnerRow(r: RelayClient.Runner) {
+internal fun RunnerRow(r: RelayClient.Runner) {
     val c = LocalKumepoColors.current
     val online = r.status == "online" && !r.revoked
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
@@ -587,7 +680,7 @@ private fun RunnerRow(r: RelayClient.Runner) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(r.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.inkPrimary, modifier = Modifier.weight(1f, fill = false))
+                Text(r.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.inkPrimary, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(8.dp))
                 StatusBadge(
                     when { r.revoked -> "已吊销"; online -> "在线"; else -> "离线" },
@@ -597,7 +690,7 @@ private fun RunnerRow(r: RelayClient.Runner) {
             Spacer(Modifier.height(2.dp))
             Text(
                 listOf(r.platform, r.lastSeenAt?.let { "最后在线 ${Dates.relativeTime(it)}" }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 color = c.inkTertiary,
             )
             if (r.agents.isNotEmpty()) {
@@ -654,11 +747,11 @@ private fun RunDetailSheet(
                 Text(run.id, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = c.inkTertiary)
             }
             Spacer(Modifier.height(10.dp))
-            Text(run.prompt, fontSize = 15.sp, lineHeight = 22.sp, color = c.inkPrimary)
+            Text(run.prompt, fontSize = 15.5.sp, lineHeight = 22.sp, color = c.inkPrimary)
             Spacer(Modifier.height(8.dp))
             Text(
                 listOfNotNull(run.adapterId, run.modelId, run.intensity, Dates.relativeTime(run.createdAt)).joinToString(" · "),
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 color = c.inkTertiary,
             )
             if (run.diffSummary != null || run.testSummary != null) {
@@ -678,6 +771,7 @@ private fun RunDetailSheet(
             }
             Spacer(Modifier.height(14.dp))
             FieldLabel("事件日志")
+            SmoothLoadingBar(visible = loading)
             when {
                 loading -> Text("加载中…", fontSize = 13.sp, color = c.inkTertiary)
                 error != null -> Text("日志加载失败：$error", fontSize = 13.sp, color = c.danger)
@@ -719,6 +813,7 @@ private fun RunDetailSheet(
 private fun DispatchSheet(
     state: AgentState,
     settings: AppSettings,
+    initialProjectId: String,
     initialPrompt: String,
     onDismiss: () -> Unit,
     onCreated: () -> Unit,
@@ -735,7 +830,7 @@ private fun DispatchSheet(
                 ?: runner?.agents?.firstOrNull()?.adapterId,
         )
     }
-    var projectId by remember { mutableStateOf(settings.lastProjectId.ifBlank { state.projects.firstOrNull()?.id.orEmpty() }) }
+    var projectId by remember { mutableStateOf(initialProjectId.ifBlank { state.projects.firstOrNull()?.id.orEmpty() }) }
     var modelId by remember(runnerId, adapterId) {
         val agentModels = runner?.agents?.firstOrNull { it.adapterId == adapterId }?.models.orEmpty()
         val combined = (agentModels + state.availableModels).distinct()
@@ -760,14 +855,14 @@ private fun DispatchSheet(
                 .padding(bottom = 16.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Text("交给 Agent", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary)
+            Text("发起 Agent 对话", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary)
             Spacer(Modifier.height(4.dp))
-            Text("任务将在所选电脑的独立 Git Worktree 中执行，写文件和命令需要你审批。", fontSize = 13.sp, color = c.inkSecondary)
+            Text("任务将在所选电脑的独立 Git Worktree 中执行，写文件和命令需你审批。", fontSize = 13.5.sp, color = c.inkSecondary)
 
             Spacer(Modifier.height(18.dp))
-            FieldLabel("设备")
+            FieldLabel("电脑设备")
             if (usable.isEmpty()) {
-                Text("还没有可用的 Runner，请先配对电脑。", fontSize = 13.sp, color = c.danger)
+                Text("还没有可用的 Runner，请先在「我的」中配对电脑。", fontSize = 13.sp, color = c.danger)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     usable.forEach { r ->
@@ -822,7 +917,7 @@ private fun DispatchSheet(
                 onSelect = { intensity = it },
             )
             Spacer(Modifier.height(14.dp))
-            FieldLabel("任务说明")
+            FieldLabel("对话内容 / 任务说明")
             InputBox(prompt, { prompt = it }, "描述要完成的工作、验收标准…", minHeight = 120)
             error?.let {
                 Spacer(Modifier.height(10.dp))
@@ -830,7 +925,7 @@ private fun DispatchSheet(
             }
             Spacer(Modifier.height(18.dp))
             KumepoButton(
-                if (submitting) "提交中…" else "开始运行",
+                if (submitting) "提交中…" else "开始对话",
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !submitting && adapterId != null && projectId.isNotBlank() && prompt.isNotBlank(),
                 onClick = {

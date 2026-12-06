@@ -47,9 +47,9 @@ Rules: colour never carries meaning alone (badges always include text, priority 
 
 ### Type, Spacing, Radii, Motion
 
-- **Type**: System rounded/clean sans (PingFang / HarmonyOS Sans / MiSans / Microsoft YaHei UI / Inter). Web base `16px`; Android Display `30sp`, Title `20–24sp`, Body `17sp`, Label `15–16sp`.
+- **Type**: Bundled **ChillRoundF (寒蝉全圆体, Regular + Bold, SIL OFL 1.1)** on Android & Web paired with **Nunito** (SIL OFL 1.1) for Latin/digits on Web. Web base `16px`; Android Display `30sp`, Title `20–24sp`, Body `17sp`, Label `15–16sp`.
 - **Radii**: Cards `18–20dp/px`, buttons & chips `14–16dp/px`, unit banner `22dp`, pills `999px`.
-- **Motion**: Tactile 3–4dp press depression (90ms spring/ease) and smooth modal transitions; collapses cleanly when Reduce Motion is enabled (Android setting + `prefers-reduced-motion`).
+- **Motion**: GPU-composited `graphicsLayer` transforms with smooth quintic easing (`CubicBezierEasing(0.22f, 1f, 0.36f, 1f)`), staggered icon-only semi-arc reveal, silky rounded shimmer loading bar, and 110ms tactile press depression; collapses cleanly when Reduce Motion is enabled.
 - **Professional Surfaces**: Agent diffs and execution logs always render in high-contrast dark espresso-charcoal monospace blocks (`#1A1614`), never obscured by decoration.
 
 ## 4. Exported SVG Mascot, Icon & Navigation Assets
@@ -62,8 +62,8 @@ All standalone SVG files live in [`packages/mascot/assets/`](../packages/mascot/
 ## 5. Information Architecture (Android & Web)
 
 Android bottom navigation uses a **Floating Pill Dock + Detached Rightmost Circular `+` Button** (no floating FAB covering content):
-- **计划** (`今天` / `全部` / `灵感` embedded in one unified screen with unread badge)
-- **Agent** (top real `项目与模型` selector backed by Relay `/projects`, `/providers`, `/devices` + Runners, runs, approvals, diffs)
-- **我的** (Pepo personal status summary + theme, self-hosted sync, Whisper ASR, OEM assistants, sample data, about)
-- **最右独立圆形 `+`**：点击旋转为 `×` 并展开**半弧形扇面选择框**（`新建文本` / `快捷录音` / `截图`）。Expanded widths (≥ 600dp, foldables unfolded) switch to a 3-tab `NavigationRail` + two-pane list/detail workspace.
+- **计划** (top Coral Banner embeds frameless Pepo V2 directly inside + `今天` / `全部` / `灵感` switcher)
+- **Agent** (Workspace switcher + expandable/collapsible Project conversation cards; when unpaired, centered Pepo card with one-tap `去配对电脑` CTA)
+- **我的** (Pepo personal status card + self-hosted Relay connection + PC Runner pairing/devices + top-right Gear icon opening dedicated **设置** screen for theme, Whisper ASR, standard Android quick entry points, sample data, and about; non-iOS OEM voice assistants removed)
+- **最右独立圆形 `+`**：点击平滑旋转为 `×` 并展开**纯图标同心半弧形扇面**（`新建文本` / `快捷录音` / `截图`，无中文标签，保留无障碍语义）。Expanded widths (≥ 600dp, foldables unfolded) switch to a 3-tab `NavigationRail` + two-pane list/detail workspace.
 Web desktop sidebar: **今天 · 收件箱 · 任务 · 项目 · Agent Hub · Bug 中心 · 工作空间 · 设置**, anchored by the `kumepo.` wordmark with the new App Icon and `+ 快速记录` CTA.
