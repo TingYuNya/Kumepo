@@ -90,7 +90,11 @@ class QuickCaptureWidget : GlanceAppWidget() {
 
 class TodayTodoWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val tasks = KumepoLocalDb(context).listActiveTasks().take(4)
+        val tasks = KumepoLocalDb(context, app.kumepo.mobile.data.AppSettings(context).dbNamespace)
+            .listActiveTasks()
+            .filter { it.status != "done" }
+            .sortedBy { it.allDayDate ?: "9999" }
+            .take(4)
         provideContent {
             val openIntent = Intent(context, MainActivity::class.java)
             Column(

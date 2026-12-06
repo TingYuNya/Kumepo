@@ -1,97 +1,103 @@
-/* Kumepo Design System Stylesheet (v2 — Refined Editorial Macaron & Obsidian) */
+/* Kumepo Design System Stylesheet — v3 "Calm Utility" (mirrors src/index.ts) */
 
 :root,
 [data-theme="light"] {
-  --km-bg-base: #FAF7F2;
-  --km-bg-subtle: #F3EFE8;
+  --km-bg-base: #F6F6F7;
+  --km-bg-subtle: #EFEFF1;
   --km-surface-card: #FFFFFF;
   --km-surface-elevated: #FFFFFF;
-  --km-surface-code: #14131B;
-  --km-brand-primary: #EFEAFF;
-  --km-brand-primary-depth: #D6C9FF;
-  --km-brand-strong: #6D4CE8;
-  --km-brand-strong-depth: #5133C4;
+  --km-surface-code: #111114;
+  --km-brand-primary: #EEEDFC;
+  --km-brand-primary-depth: #DAD7F7;
+  --km-brand-strong: #5546D6;
+  --km-brand-strong-depth: #4436B8;
   --km-brand-on-strong: #FFFFFF;
-  --km-accent-blue: #EAF3FC;
-  --km-accent-blue-text: #235B8C;
-  --km-accent-blue-depth: #C4DFF7;
-  --km-accent-green: #E8F6EE;
-  --km-accent-green-text: #1E6B43;
-  --km-accent-green-depth: #BEE5CE;
-  --km-accent-peach: #FFF0EC;
-  --km-accent-peach-text: #B54128;
-  --km-accent-peach-depth: #FAD3C8;
-  --km-accent-yellow: #FDF5DF;
-  --km-accent-yellow-text: #8A5E0A;
-  --km-accent-yellow-depth: #F5DF9F;
-  --km-danger-surface: #FDECEC;
-  --km-danger-strong: #D6404D;
-  --km-danger-depth: #AB2A35;
-  --km-danger-text: #A82430;
-  --km-text-primary: #1E1B2E;
-  --km-text-secondary: #615D73;
-  --km-text-muted: #8F8A9E;
-  --km-border-default: #ECE8DF;
-  --km-border-strong: #DDD7CB;
-  --km-diff-add-bg: #E8F7EE;
-  --km-diff-add-text: #1B663E;
-  --km-diff-del-bg: #FCEBEC;
-  --km-diff-del-text: #A82430;
+  --km-accent-blue: #EAF2FD;
+  --km-accent-blue-text: #1F5FAE;
+  --km-accent-blue-depth: #C9DDF7;
+  --km-accent-green: #E7F5EC;
+  --km-accent-green-text: #1C7C45;
+  --km-accent-green-depth: #BFE3CC;
+  --km-accent-peach: #FDF0E7;
+  --km-accent-peach-text: #B0501A;
+  --km-accent-peach-depth: #F5D2BA;
+  --km-accent-yellow: #FBF4DC;
+  --km-accent-yellow-text: #8A6200;
+  --km-accent-yellow-depth: #F0DD9E;
+  --km-danger-surface: #FCEBEC;
+  --km-danger-strong: #D93B48;
+  --km-danger-depth: #B42C38;
+  --km-danger-text: #B3261E;
+  --km-text-primary: #18181B;
+  --km-text-secondary: #52525B;
+  --km-text-muted: #8B8B94;
+  --km-border-default: #E4E4E7;
+  --km-border-strong: #D4D4D8;
+  --km-diff-add-bg: #E6F6EC;
+  --km-diff-add-text: #17663A;
+  --km-diff-del-bg: #FCEBEB;
+  --km-diff-del-text: #B3261E;
 
-  --km-radius-card: 22px;
-  --km-radius-card-compact: 16px;
-  --km-radius-button: 16px;
+  --km-radius-card: 12px;
+  --km-radius-card-compact: 10px;
+  --km-radius-button: 10px;
   --km-radius-pill: 9999px;
-  --km-radius-sheet: 28px;
-  --km-radius-input: 16px;
-  --km-radius-badge: 10px;
-  --km-shadow-card: 0 1px 2px rgba(30, 27, 46, 0.04);
+  --km-radius-sheet: 16px;
+  --km-radius-input: 10px;
+  --km-radius-badge: 6px;
+  --km-shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --km-shadow-pop: 0 8px 24px rgba(24, 24, 27, 0.12), 0 1px 3px rgba(24, 24, 27, 0.08);
 
-  --km-font-sans: "Inter", "Nunito", "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
-  --km-font-display: "Plus Jakarta Sans", "Nunito", "PingFang SC", ui-rounded, system-ui, sans-serif;
+  --km-font-sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --km-font-display: var(--km-font-sans);
   --km-font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --km-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --km-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --km-spring: cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  --km-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --km-bg-base: #14131B;
-  --km-bg-subtle: #1A1924;
-  --km-surface-card: #1E1D29;
-  --km-surface-elevated: #272536;
-  --km-surface-code: #0F0E15;
-  --km-brand-primary: #2A2444;
-  --km-brand-primary-depth: #3D3366;
-  --km-brand-strong: #9B82FF;
-  --km-brand-strong-depth: #7053E3;
-  --km-brand-on-strong: #141024;
-  --km-accent-blue: #1C293B;
-  --km-accent-blue-text: #8BC5FA;
-  --km-accent-blue-depth: #273A54;
-  --km-accent-green: #172E23;
-  --km-accent-green-text: #6EE0A1;
-  --km-accent-green-depth: #214232;
-  --km-accent-peach: #321E22;
-  --km-accent-peach-text: #FF9985;
-  --km-accent-peach-depth: #4A2C32;
-  --km-accent-yellow: #302819;
-  --km-accent-yellow-text: #F8CE70;
-  --km-accent-yellow-depth: #473B24;
-  --km-danger-surface: #361D22;
-  --km-danger-strong: #F26D7A;
-  --km-danger-depth: #C44552;
-  --km-danger-text: #FFA8B1;
-  --km-text-primary: #F4F2FA;
-  --km-text-secondary: #A5A0B8;
-  --km-text-muted: #736E87;
-  --km-border-default: #2B293B;
-  --km-border-strong: #3C3952;
-  --km-diff-add-bg: #152B21;
-  --km-diff-add-text: #7CE6AB;
-  --km-diff-del-bg: #331B20;
-  --km-diff-del-text: #FF9CA6;
-  --km-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.24);
+  --km-bg-base: #0E0E10;
+  --km-bg-subtle: #151518;
+  --km-surface-card: #18181B;
+  --km-surface-elevated: #202024;
+  --km-surface-code: #0A0A0C;
+  --km-brand-primary: #24223F;
+  --km-brand-primary-depth: #332F5C;
+  --km-brand-strong: #8F85FF;
+  --km-brand-strong-depth: #6E62F0;
+  --km-brand-on-strong: #0E0E10;
+  --km-accent-blue: #13233A;
+  --km-accent-blue-text: #7DB4F5;
+  --km-accent-blue-depth: #1D3354;
+  --km-accent-green: #102A1B;
+  --km-accent-green-text: #5FD38D;
+  --km-accent-green-depth: #1A3D29;
+  --km-accent-peach: #2E1D12;
+  --km-accent-peach-text: #F2A36B;
+  --km-accent-peach-depth: #45291A;
+  --km-accent-yellow: #2B2410;
+  --km-accent-yellow-text: #E8C25A;
+  --km-accent-yellow-depth: #40351A;
+  --km-danger-surface: #2F1517;
+  --km-danger-strong: #F16570;
+  --km-danger-depth: #C9434F;
+  --km-danger-text: #FF9EA6;
+  --km-text-primary: #EDEDEF;
+  --km-text-secondary: #A1A1AA;
+  --km-text-muted: #6B6B74;
+  --km-border-default: #27272A;
+  --km-border-strong: #3A3A3F;
+  --km-diff-add-bg: #0F2A1B;
+  --km-diff-add-text: #6EDC9A;
+  --km-diff-del-bg: #2E1416;
+  --km-diff-del-text: #FF9EA6;
+  --km-shadow-card: none;
+  --km-shadow-pop: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px #27272A;
+
+  color-scheme: dark;
 }
 
 * {
@@ -104,28 +110,31 @@ html, body {
   background-color: var(--km-bg-base);
   color: var(--km-text-primary);
   font-family: var(--km-font-sans);
+  font-size: 14px;
   -webkit-font-smoothing: antialiased;
   line-height: 1.5;
 }
 
-/* Calm quiet secondary button by default; 3D Duolingo lip reserved for primary/danger CTAs */
+/* ---------- Buttons ---------- */
 .km-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 10px 16px;
+  gap: 6px;
+  min-height: 34px;
+  padding: 7px 14px;
   border-radius: var(--km-radius-button);
   border: 1px solid var(--km-border-default);
   background: var(--km-surface-card);
   color: var(--km-text-primary);
   font-family: var(--km-font-sans);
-  font-weight: 600;
-  font-size: 0.92rem;
+  font-weight: 500;
+  font-size: 0.875rem;
+  line-height: 1.2;
   cursor: pointer;
   user-select: none;
-  transition: transform 110ms var(--km-ease), background-color 140ms ease, border-color 140ms ease, box-shadow 110ms ease;
+  white-space: nowrap;
+  transition: transform 90ms var(--km-ease), background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .km-btn:hover:not(:disabled) {
@@ -134,7 +143,7 @@ html, body {
 }
 
 .km-btn:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 .km-btn:focus-visible {
@@ -143,108 +152,113 @@ html, body {
 }
 
 .km-btn:disabled {
-  opacity: 0.48;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
-/* Signature Duolingo tactile 3D lip — reserved strictly for hero & destructive primary CTAs */
 .km-btn-primary {
   background: var(--km-brand-strong);
-  border: none;
-  box-shadow: 0 4px 0 var(--km-brand-strong-depth);
+  border-color: var(--km-brand-strong);
   color: var(--km-brand-on-strong);
-  font-weight: 700;
 }
 
 .km-btn-primary:hover:not(:disabled) {
-  background: var(--km-brand-strong);
-  filter: brightness(1.04);
+  background: var(--km-brand-strong-depth);
+  border-color: var(--km-brand-strong-depth);
 }
 
-.km-btn-primary:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 var(--km-brand-strong-depth);
-}
-
+/* Legacy tinted variants keep working but are now quiet, flat tints */
 .km-btn-lavender {
   background: var(--km-brand-primary);
-  border: 1px solid var(--km-brand-primary-depth);
+  border-color: transparent;
   color: var(--km-brand-strong);
 }
-
 .km-btn-lavender:hover:not(:disabled) {
-  background: var(--km-brand-primary);
-  filter: brightness(0.97);
+  background: var(--km-brand-primary-depth);
+  border-color: transparent;
 }
 
 .km-btn-green {
   background: var(--km-accent-green);
-  border: 1px solid var(--km-accent-green-depth);
+  border-color: transparent;
   color: var(--km-accent-green-text);
 }
-
 .km-btn-green:hover:not(:disabled) {
-  background: var(--km-accent-green);
-  filter: brightness(0.97);
+  background: var(--km-accent-green-depth);
+  border-color: transparent;
 }
 
 .km-btn-peach {
   background: var(--km-accent-peach);
-  border: 1px solid var(--km-accent-peach-depth);
+  border-color: transparent;
   color: var(--km-accent-peach-text);
 }
-
 .km-btn-peach:hover:not(:disabled) {
-  background: var(--km-accent-peach);
-  filter: brightness(0.97);
+  background: var(--km-accent-peach-depth);
+  border-color: transparent;
 }
 
 .km-btn-danger {
   background: var(--km-danger-strong);
-  border: none;
-  box-shadow: 0 4px 0 var(--km-danger-depth);
+  border-color: var(--km-danger-strong);
   color: #FFFFFF;
-  font-weight: 700;
 }
-
 .km-btn-danger:hover:not(:disabled) {
-  background: var(--km-danger-strong);
-  filter: brightness(1.04);
+  background: var(--km-danger-depth);
+  border-color: var(--km-danger-depth);
 }
 
-.km-btn-danger:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 var(--km-danger-depth);
+.km-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--km-text-secondary);
+}
+.km-btn-ghost:hover:not(:disabled) {
+  background: var(--km-bg-subtle);
+  border-color: transparent;
+  color: var(--km-text-primary);
 }
 
-/* Calm Editorial Kumepo Card (1px hairline + soft lift) */
+.km-btn-sm {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 0.8125rem;
+  border-radius: 8px;
+}
+
+/* ---------- Surfaces ---------- */
 .km-card {
   background: var(--km-surface-card);
   border: 1px solid var(--km-border-default);
   border-radius: var(--km-radius-card);
   box-shadow: var(--km-shadow-card);
-  padding: 20px;
-  transition: border-color 160ms var(--km-ease), transform 180ms var(--km-ease);
+  padding: 16px;
 }
 
 .km-card-compact {
   border-radius: var(--km-radius-card-compact);
-  padding: 12px 14px;
+  padding: 10px 12px;
 }
 
+/* ---------- Inputs ---------- */
 .km-input,
 .km-textarea,
 .km-select {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 14px;
+  min-height: 36px;
+  padding: 8px 12px;
   border-radius: var(--km-radius-input);
   border: 1px solid var(--km-border-default);
-  background: var(--km-surface-elevated);
+  background: var(--km-surface-card);
   color: var(--km-text-primary);
   font-family: var(--km-font-sans);
-  font-size: 0.94rem;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  font-size: 0.875rem;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.km-input::placeholder,
+.km-textarea::placeholder {
+  color: var(--km-text-muted);
 }
 
 .km-input:focus,
@@ -255,16 +269,20 @@ html, body {
   box-shadow: 0 0 0 3px var(--km-brand-primary);
 }
 
-/* Crisp understated status pills (text + tint, never heavy borders) */
+/* ---------- Badges (always text + tint, never colour alone) ---------- */
 .km-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
+  gap: 4px;
+  padding: 1px 7px;
   border-radius: var(--km-radius-badge);
-  font-size: 0.76rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.5;
   border: 1px solid transparent;
+  background: var(--km-bg-subtle);
+  color: var(--km-text-secondary);
+  white-space: nowrap;
 }
 
 .km-badge-blue { background: var(--km-accent-blue); color: var(--km-accent-blue-text); }
@@ -272,16 +290,17 @@ html, body {
 .km-badge-peach { background: var(--km-accent-peach); color: var(--km-accent-peach-text); }
 .km-badge-yellow { background: var(--km-accent-yellow); color: var(--km-accent-yellow-text); }
 .km-badge-danger { background: var(--km-danger-surface); color: var(--km-danger-text); }
+.km-badge-brand { background: var(--km-brand-primary); color: var(--km-brand-strong); }
 
-/* Professional Agent Log & Monospace Code Diff Surface */
+/* ---------- Agent log & diff ---------- */
 .km-terminal {
   font-family: var(--km-font-mono);
-  font-size: 0.82rem;
+  font-size: 0.8125rem;
   line-height: 1.55;
   background: var(--km-surface-code);
-  color: #ECE9F6;
-  border-radius: 16px;
-  padding: 14px 16px;
+  color: #E4E4E7;
+  border-radius: var(--km-radius-input);
+  padding: 12px 14px;
   overflow-x: auto;
   border: 1px solid var(--km-border-default);
 }
@@ -290,33 +309,33 @@ html, body {
   background: var(--km-diff-add-bg);
   color: var(--km-diff-add-text);
   display: block;
-  padding: 1px 8px;
+  padding: 0 8px;
 }
 
 .km-diff-del {
   background: var(--km-diff-del-bg);
   color: var(--km-diff-del-text);
   display: block;
-  padding: 1px 8px;
+  padding: 0 8px;
 }
 
-/* Pepo Gentle Animations (Strictly disabled under reduce-motion) */
+/* ---------- Pepo (subtle, optional) ---------- */
 @keyframes pepo-float {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-4px); }
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
 }
 
 @keyframes pepo-pulse {
-  0%, 100% { opacity: 0.45; transform: scale(0.95); }
-  50% { opacity: 0.95; transform: scale(1.08); }
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
 }
 
 .pepo-animated {
-  animation: pepo-float 3.2s ease-in-out infinite;
+  animation: pepo-float 4s ease-in-out infinite;
 }
 
 .pepo-pulse {
-  animation: pepo-pulse 1.5s ease-in-out infinite;
+  animation: pepo-pulse 1.6s ease-in-out infinite;
   transform-origin: center;
 }
 

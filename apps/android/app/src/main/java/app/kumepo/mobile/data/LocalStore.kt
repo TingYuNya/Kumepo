@@ -62,6 +62,7 @@ data class LocalCaptureItem(
     val asrStatus: String? = null,
     val audioFilePath: String? = null,
     val createdAt: String = Instant.now().toString(),
+    val attachmentPath: String? = null,
 )
 
 @Serializable
@@ -76,7 +77,7 @@ data class OutboxMutation(
 )
 
 class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
-    SQLiteOpenHelper(context, "kumepo_${instanceNamespace.replace(Regex("[^a-zA-Z0-9_]"), "_")}.db", null, 1) {
+    SQLiteOpenHelper(context, "kumepo_${instanceNamespace.replace(Regex("[^a-zA-Z0-9_]"), "_")}.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -111,7 +112,8 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
                 edited_transcript TEXT,
                 asr_status TEXT,
                 audio_file_path TEXT,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                attachment_path TEXT
             )
             """.trimIndent(),
         )
@@ -138,7 +140,11 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            runCatching { db.execSQL("ALTER TABLE items ADD COLUMN attachment_path TEXT") }
+        }
+    }
 
     fun listActiveTasks(): List<LocalTask> {
         val out = mutableListOf<LocalTask>()
@@ -200,11 +206,14 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
                 operation = operation,
                 baseVersion = if (operation == "create") 0 else task.version,
                 changedFieldsJson = Json.encodeToString(
-                    mapOf(
+                    mapOf<String, String?>(
                         "title" to task.title,
                         "description" to task.description,
                         "status" to task.status,
                         "priority" to task.priority,
+                        "all_day_date" to task.allDayDate,
+                        "due_at" to task.dueAt,
+                        "deleted_at" to task.deletedAt,
                     ),
                 ),
             )
@@ -235,14 +244,24 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
             put("asr_status", item.asrStatus)
             put("audio_file_path", item.audioFilePath)
             put("created_at", item.createdAt)
+            put("attachment_path", item.attachmentPath)
         }
         writableDatabase.insertWithOnConflict("items", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    fun deleteItem(id: String) {
+        writableDatabase.delete("items", "id = ?", arrayOf(id))
+    }
+
+    fun pendingOutboxCount(): Int =
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM outbox_mutations", null).use { c ->
+            if (c.moveToFirst()) c.getInt(0) else 0
+        }
+
     fun listItems(): List<LocalCaptureItem> {
         val out = mutableListOf<LocalCaptureItem>()
         readableDatabase.rawQuery(
-            "SELECT id, source_type, intent_kind, original_text, machine_transcript, edited_transcript, asr_status, audio_file_path, created_at FROM items ORDER BY created_at DESC",
+            "SELECT id, source_type, intent_kind, original_text, machine_transcript, edited_transcript, asr_status, audio_file_path, created_at, attachment_path FROM items ORDER BY created_at DESC",
             null,
         ).use { c ->
             while (c.moveToNext()) {
@@ -257,6 +276,7 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
                         asrStatus = c.getString(6),
                         audioFilePath = c.getString(7),
                         createdAt = c.getString(8),
+                        attachmentPath = c.getString(9),
                     ),
                 )
             }

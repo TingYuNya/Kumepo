@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Kumepo" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/kumepo_canvas</item>
+    </style>
+    <color name="kumepo_canvas">#0E0E10</color>
+</resources>

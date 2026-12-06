@@ -1,0 +1,288 @@
+/* Kumepo public feedback page — "Calm Utility". Tokens from @kumepo/design-system. */
+
+.fb-page {
+  min-height: 100vh;
+  background: var(--km-bg-base);
+}
+
+.fb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 20px 16px 12px;
+}
+
+.fb-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.fb-mark { display: inline-flex; color: var(--km-brand-strong); line-height: 0; }
+.fb-wordmark {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.fb-wordmark .dot { color: var(--km-brand-strong); }
+.fb-divider { width: 1px; height: 16px; background: var(--km-border-default); }
+.fb-context {
+  font-size: 0.8125rem;
+  color: var(--km-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fb-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--km-text-secondary);
+  cursor: pointer;
+}
+.fb-icon-btn:hover { background: var(--km-bg-subtle); color: var(--km-text-primary); }
+.fb-icon-btn:focus-visible { outline: 2px solid var(--km-brand-strong); outline-offset: 2px; }
+
+.fb-main {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 0 16px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.fb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+.fb-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.fb-title-sm { font-size: 1rem; }
+.fb-sub {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  color: var(--km-text-secondary);
+}
+
+.fb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.fb-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--km-text-primary);
+}
+.fb-req { color: var(--km-danger-text); }
+.fb-opt {
+  margin-left: 4px;
+  font-weight: 400;
+  font-size: 0.75rem;
+  color: var(--km-text-muted);
+}
+.fb-hint {
+  font-size: 0.75rem;
+  color: var(--km-text-muted);
+}
+
+.fb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fb-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 20px 16px;
+  border: 1px dashed var(--km-border-strong);
+  border-radius: var(--km-radius-input);
+  background: var(--km-bg-base);
+  color: var(--km-text-secondary);
+  font-size: 0.8125rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+[data-theme="dark"] .fb-dropzone { background: var(--km-bg-subtle); }
+.fb-dropzone:hover,
+.fb-dropzone.is-over {
+  border-color: var(--km-brand-strong);
+  background: var(--km-brand-primary);
+}
+.fb-dropzone:focus-within { outline: 2px solid var(--km-brand-strong); outline-offset: 2px; }
+.fb-dropzone > svg { color: var(--km-text-muted); }
+.fb-link { color: var(--km-brand-strong); font-weight: 500; margin-left: 2px; }
+
+.fb-shot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid var(--km-border-default);
+  border-radius: var(--km-radius-input);
+}
+.fb-shot img {
+  width: 64px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--km-border-default);
+  background: var(--km-bg-subtle);
+}
+.fb-shot-meta {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.fb-shot-name {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fb-submit { width: 100%; min-height: 40px; }
+
+.fb-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 10px 12px;
+  border-radius: var(--km-radius-button);
+  background: var(--km-danger-surface);
+  color: var(--km-danger-text);
+  font-size: 0.8125rem;
+  word-break: break-word;
+}
+
+.fb-success-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.fb-success-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--km-accent-green);
+  color: var(--km-accent-green-text);
+  flex-shrink: 0;
+}
+
+.fb-kv {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8125rem;
+}
+.fb-kv:empty { display: none; }
+.fb-kv > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 10px;
+}
+.fb-kv dt { color: var(--km-text-muted); }
+.fb-kv dd { margin: 0; word-break: break-word; }
+
+.fb-mono { font-family: var(--km-font-mono); font-size: 0.8125rem; }
+.fb-mono-input { font-family: var(--km-font-mono); }
+
+.fb-token-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fb-token {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--km-radius-input);
+  border: 1px solid var(--km-border-default);
+  background: var(--km-bg-subtle);
+  font-family: var(--km-font-mono);
+  font-size: 0.8125rem;
+  word-break: break-all;
+}
+
+.fb-actions { display: flex; gap: 8px; }
+
+.fb-lookup {
+  display: flex;
+  gap: 8px;
+}
+.fb-lookup .km-input { flex: 1; }
+
+.fb-result {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--km-border-default);
+}
+.fb-result-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fb-raw summary {
+  cursor: pointer;
+  font-size: 0.75rem;
+  color: var(--km-text-muted);
+}
+.fb-raw pre { margin: 8px 0 0; }
+
+.fb-footer {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--km-text-muted);
+}
+
+.fb-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+@media (max-width: 600px) {
+  .fb-card { padding: 16px; }
+  .fb-grid { grid-template-columns: minmax(0, 1fr); }
+  .km-btn { min-height: 40px; }
+  .km-input, .km-textarea, .km-select { min-height: 40px; font-size: 16px; }
+  .fb-icon-btn { width: 40px; height: 40px; }
+}

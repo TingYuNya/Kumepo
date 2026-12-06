@@ -1,15 +1,23 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bug,
   Check,
+  ChevronsUpDown,
+  Copy,
   Cpu,
   Download,
+  Ellipsis,
+  FileText,
   FolderKanban,
+  Image as ImageIcon,
   Inbox,
+  ListTodo,
   Mic,
   Moon,
   Plus,
   RefreshCw,
+  Rows3,
+  Search,
   Settings,
   ShieldAlert,
   Sparkles,
@@ -18,6 +26,7 @@ import {
   Upload,
   Users,
   WifiOff,
+  X,
 } from "lucide-react";
 import { KUMEPO_BRAND } from "@kumepo/design-system";
 import { PEPO_STATE_LABELS, type PepoState, type PepoVariant } from "@kumepo/mascot";
@@ -30,6 +39,19 @@ import {
   generateSortKeyBetween,
 } from "@kumepo/task-engine";
 import { PepoAvatar } from "./components/PepoAvatar.js";
+import { TaskRow, priorityLabel, taskStatusLabel } from "./components/TaskRow.js";
+import {
+  EmptyState,
+  ErrorState,
+  Field,
+  SectionHeader,
+  SkeletonRows,
+  StatusBadge,
+  bugStatusTone,
+  deviceTone,
+  riskTone,
+  runStatusTone,
+} from "./components/ui.js";
 import {
   apiRequest,
   compressImageAndStripExif,
@@ -119,14 +141,50 @@ interface ProviderItem {
   enabled: boolean;
 }
 
+type RunEvent = { sequence: number; kind: string; text?: string; diff_unified?: string };
+
 function makeLocalId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
 }
 
+function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+function formatRelative(iso: string | null | undefined): string {
+  if (!iso) return "从未";
+  const d = new Date(iso).getTime();
+  if (Number.isNaN(d)) return iso;
+  const diff = Math.round((Date.now() - d) / 1000);
+  if (diff < 45) return "刚刚";
+  if (diff < 3600) return `${Math.round(diff / 60)} 分钟前`;
+  if (diff < 86400) return `${Math.round(diff / 3600)} 小时前`;
+  return formatDateTime(iso);
+}
+
+const PAGE_META: Record<TabId, { title: string; subtitle?: string }> = {
+  today: { title: "今天" },
+  inbox: { title: "收件箱", subtitle: "原始记录先安全保存，再由你决定是否整理为 Todo。" },
+  tasks: { title: "任务" },
+  projects: { title: "项目" },
+  agents: { title: "Agent Hub", subtitle: "Coding Agent 与代码修改只在你授权的电脑（Kumepo Runner）上执行，Cloudflare 仅负责中继。" },
+  bugs: { title: "Bug 中心" },
+  workspace: { title: "工作空间", subtitle: "每个实例 URL 拥有独立认证域与本地缓存。" },
+  settings: { title: "设置" },
+};
+
 export const App: React.FC = () => {
   const [conn, setConn] = useState<InstanceConnection>(() => loadConnection());
   const [tab, setTab] = useState<TabId>("today");
-  const [darkMode, setDarkMode] = useState<boolean>(() => localStorage.getItem("kumepo:theme") === "dark");
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    // `?theme=dark|light` overrides the saved preference (handy for links & visual QA).
+    const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("theme") : null;
+    if (q === "dark" || q === "light") return q === "dark";
+    return localStorage.getItem("kumepo:theme") === "dark";
+  });
   const [compactMode, setCompactMode] = useState<boolean>(false);
   const [highDensityLogs, setHighDensityLogs] = useState<boolean>(false);
   const [showPepoDecor, setShowPepoDecor] = useState<boolean>(true);
@@ -135,6 +193,13 @@ export const App: React.FC = () => {
   const [viewMode, setViewMode] = useState<"list" | "kanban">("list");
   const [isOffline, setIsOffline] = useState<boolean>(() => typeof navigator !== "undefined" && !navigator.onLine);
   const [notice, setNotice] = useState<{ kind: "info" | "error" | "ok"; text: string } | null>(null);
+  const [moreOpen, setMoreOpen] = useState<boolean>(false);
+
+  // Sync status (truthful — derived from real request outcomes only)
+  const [syncState, setSyncState] = useState<"idle" | "loading" | "ok" | "error">("idle");
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [hasLoadedCloud, setHasLoadedCloud] = useState<boolean>(false);
 
   // Domain state (persisted locally for Local Mode / Offline-First)
   const cacheTasksKey = getInstanceCacheKey(conn.backendUrl, "tasks");
@@ -167,8 +232,10 @@ export const App: React.FC = () => {
   });
   const [devices, setDevices] = useState<RunnerDevice[]>([]);
   const [runs, setRuns] = useState<AgentRunItem[]>([]);
-  const [selectedRunEvents, setSelectedRunEvents] = useState<Array<{ sequence: number; kind: string; text?: string; diff_unified?: string }>>([]);
+  const [selectedRunEvents, setSelectedRunEvents] = useState<RunEvent[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [runEventsLoading, setRunEventsLoading] = useState<boolean>(false);
+  const [runEventsError, setRunEventsError] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<ApprovalItem[]>([]);
   const [bugs, setBugs] = useState<BugItem[]>([]);
   const [providers, setProviders] = useState<ProviderItem[]>([]);
@@ -181,6 +248,7 @@ export const App: React.FC = () => {
   const [bugDuplicates, setBugDuplicates] = useState<Record<string, Array<{ bug_id: string; title: string; similarity_score: number; status: string }>>>({});
   const [feedbackLinks, setFeedbackLinks] = useState<Record<string, string>>({});
   const [inviteOutput, setInviteOutput] = useState<string>("");
+  const [busyKey, setBusyKey] = useState<string | null>(null);
 
   // Quick Capture modal state
   const [captureOpen, setCaptureOpen] = useState<boolean>(false);
@@ -189,12 +257,17 @@ export const App: React.FC = () => {
   const [captureProjectId, setCaptureProjectId] = useState<string>("");
   const [captureScreenshot, setCaptureScreenshot] = useState<{ filename: string; mime_type: string; data_base64: string; size_bytes: number } | null>(null);
   const [isRecording, setIsRecording] = useState<boolean>(false);
+  const [captureDragOver, setCaptureDragOver] = useState<boolean>(false);
 
   // Quick Add Task inline state
   const [newTaskTitle, setNewTaskTitle] = useState<string>("");
   const [newTaskPriority, setNewTaskPriority] = useState<TaskPriority>("medium");
   const [newTaskDueDate, setNewTaskDueDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [taskSearch, setTaskSearch] = useState<string>("");
+
+  // Inline project creation
+  const [newProjectName, setNewProjectName] = useState<string>("");
+  const projectInputRef = useRef<HTMLInputElement | null>(null);
 
   // Self-hosted setup / onboarding state
   const [setupUrl, setSetupUrl] = useState<string>(conn.backendUrl);
@@ -206,6 +279,7 @@ export const App: React.FC = () => {
   const [dispatchProjectId, setDispatchProjectId] = useState<string>("");
   const [dispatchAdapterId, setDispatchAdapterId] = useState<string>("codex");
   const [dispatchPrompt, setDispatchPrompt] = useState<string>("");
+  const dispatchPromptRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Provider form state
   const [provName, setProvName] = useState<string>("");
@@ -216,9 +290,17 @@ export const App: React.FC = () => {
   const [provLocation, setProvLocation] = useState<"cloud_gateway" | "device_only" | "runner_only">("cloud_gateway");
   const [provVision, setProvVision] = useState<boolean>(true);
 
+  const quickAddRef = useRef<HTMLInputElement | null>(null);
+  const selectedRunIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedRunIdRef.current = selectedRunId;
+  }, [selectedRunId]);
+
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", darkMode ? "dark" : "light");
     localStorage.setItem("kumepo:theme", darkMode ? "dark" : "light");
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", darkMode ? "#0E0E10" : "#F6F6F7");
   }, [darkMode]);
 
   useEffect(() => {
@@ -244,9 +326,31 @@ export const App: React.FC = () => {
     localStorage.setItem(cacheProjectsKey, JSON.stringify(projects));
   }, [projects, cacheProjectsKey]);
 
+  // Close overlays with Escape
+  useEffect(() => {
+    if (!captureOpen && !moreOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setCaptureOpen(false);
+        setMoreOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [captureOpen, moreOpen]);
+
   const showNotice = (kind: "info" | "error" | "ok", text: string) => {
     setNotice({ kind, text });
     setTimeout(() => setNotice((prev) => (prev?.text === text ? null : prev)), 5000);
+  };
+
+  const copyText = async (text: string, label = "已复制到剪贴板") => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showNotice("ok", label);
+    } catch {
+      showNotice("error", "无法访问剪贴板，请手动复制");
+    }
   };
 
   // Derive truthful Pepo mascot state strictly from real live application state (NEVER faked!)
@@ -260,8 +364,11 @@ export const App: React.FC = () => {
     return "idle";
   }, [isOffline, isRecording, approvals, runs, bugs, tasks]);
 
+  const isCloud = conn.mode === "self_hosted" && !!conn.accessToken && !!conn.workspaceId;
+
   const refreshCloudWorkspace = async (activeConn = conn) => {
     if (activeConn.mode !== "self_hosted" || !activeConn.accessToken || !activeConn.workspaceId) return;
+    setSyncState("loading");
     try {
       const ws = activeConn.workspaceId;
       const [tRes, iRes, pRes, dRes, rRes, aRes, bRes, prvRes, uRes] = await Promise.all([
@@ -284,12 +391,22 @@ export const App: React.FC = () => {
       setBugs(bRes.bugs);
       setProviders(prvRes.providers);
       setUsageSummary(uRes);
+      setSyncState("ok");
+      setSyncError(null);
+      setHasLoadedCloud(true);
+      setLastSyncedAt(new Date().toISOString());
     } catch (err) {
-      showNotice("error", err instanceof Error ? err.message : "Failed to sync workspace");
+      const msg = err instanceof Error ? err.message : "Failed to sync workspace";
+      setSyncState("error");
+      setSyncError(msg);
+      showNotice("error", msg);
     }
   };
 
   useEffect(() => {
+    setHasLoadedCloud(false);
+    setSyncError(null);
+    setSyncState("idle");
     if (conn.mode === "self_hosted" && conn.accessToken && conn.workspaceId) {
       void refreshCloudWorkspace(conn);
       const wsClient = new KumepoWebSocketClient(
@@ -298,8 +415,8 @@ export const App: React.FC = () => {
           if (env.type === "sync.changed" || env.type === "presence" || env.type === "approval.request" || env.type === "task.claimed") {
             void refreshCloudWorkspace(conn);
           } else if (env.type === "run.event.batch" && env.run_id) {
-            if (selectedRunId === env.run_id) {
-              const incoming = (env.payload.events as Array<{ sequence: number; kind: string; text?: string; diff_unified?: string }>) ?? [];
+            if (selectedRunIdRef.current === env.run_id) {
+              const incoming = (env.payload.events as RunEvent[]) ?? [];
               setSelectedRunEvents((prev) => {
                 const seen = new Set(prev.map((e) => e.sequence));
                 return [...prev, ...incoming.filter((e) => !seen.has(e.sequence))];
@@ -323,6 +440,7 @@ export const App: React.FC = () => {
       showNotice("error", "请先在「设置」中配置至少一个 AI Provider（或 Mock Test Provider）");
       return;
     }
+    setBusyKey(`organize:${itemId}`);
     try {
       const res = await apiRequest<{
         is_mock: boolean;
@@ -338,23 +456,29 @@ export const App: React.FC = () => {
       showNotice("ok", res.is_mock ? "已生成 AI 草案（来自 Mock Test Provider）" : "AI 已生成可编辑 Todo 草案");
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "AI 整理失败（原始记录已保留）");
+    } finally {
+      setBusyKey(null);
     }
   };
 
   const handleAcceptSuggestion = async (itemId: string, s: { title: string; description: string; priority: string | null; tags: string[] }) => {
     if (!conn.workspaceId) return;
-    await apiRequest(conn, `/api/v1/workspaces/${conn.workspaceId}/tasks`, {
-      method: "POST",
-      body: JSON.stringify({
-        source_item_id: itemId,
-        title: s.title,
-        description: s.description,
-        priority: s.priority ?? "medium",
-        tags: s.tags,
-      }),
-    });
-    showNotice("ok", `已采纳草案并创建 Todo：${s.title}`);
-    await refreshCloudWorkspace();
+    try {
+      await apiRequest(conn, `/api/v1/workspaces/${conn.workspaceId}/tasks`, {
+        method: "POST",
+        body: JSON.stringify({
+          source_item_id: itemId,
+          title: s.title,
+          description: s.description,
+          priority: s.priority ?? "medium",
+          tags: s.tags,
+        }),
+      });
+      showNotice("ok", `已采纳草案并创建 Todo：${s.title}`);
+      await refreshCloudWorkspace();
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "创建 Todo 失败");
+    }
   };
 
   const handleAnalyzeBug = async (bugId: string) => {
@@ -363,6 +487,7 @@ export const App: React.FC = () => {
       showNotice("error", "请先配置支持视觉的 AI Provider");
       return;
     }
+    setBusyKey(`analyze:${bugId}`);
     try {
       await apiRequest(conn, `/api/v1/workspaces/${conn.workspaceId}/bugs/${bugId}/analyze`, {
         method: "POST",
@@ -372,57 +497,79 @@ export const App: React.FC = () => {
       await refreshCloudWorkspace();
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "Bug 分析失败");
+    } finally {
+      setBusyKey(null);
     }
   };
 
   const handleAcceptBugDrafts = async (bugId: string) => {
     if (!conn.workspaceId) return;
-    const res = await apiRequest<{ created_task_ids: string[] }>(
-      conn,
-      `/api/v1/workspaces/${conn.workspaceId}/bugs/${bugId}/accept-drafts`,
-      { method: "POST" },
-    );
-    showNotice("ok", `已采纳并创建 ${res.created_task_ids.length} 条带依赖关系的验证/修复 Todo`);
-    await refreshCloudWorkspace();
+    try {
+      const res = await apiRequest<{ created_task_ids: string[] }>(
+        conn,
+        `/api/v1/workspaces/${conn.workspaceId}/bugs/${bugId}/accept-drafts`,
+        { method: "POST" },
+      );
+      showNotice("ok", `已采纳并创建 ${res.created_task_ids.length} 条带依赖关系的验证/修复 Todo`);
+      await refreshCloudWorkspace();
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "采纳草案失败");
+    }
   };
 
   const handleCheckBugDuplicates = async (bugId: string) => {
     if (!conn.workspaceId) return;
-    const res = await apiRequest<{ candidates: Array<{ bug_id: string; title: string; similarity_score: number; status: string }> }>(
-      conn,
-      `/api/v1/workspaces/${conn.workspaceId}/bugs/${bugId}/duplicates`,
-    );
-    setBugDuplicates((prev) => ({ ...prev, [bugId]: res.candidates }));
-    showNotice("info", `检测到 ${res.candidates.length} 条疑似重复 Bug 候选`);
+    try {
+      const res = await apiRequest<{ candidates: Array<{ bug_id: string; title: string; similarity_score: number; status: string }> }>(
+        conn,
+        `/api/v1/workspaces/${conn.workspaceId}/bugs/${bugId}/duplicates`,
+      );
+      setBugDuplicates((prev) => ({ ...prev, [bugId]: res.candidates }));
+      showNotice("info", `检测到 ${res.candidates.length} 条疑似重复 Bug 候选`);
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "重复检测失败");
+    }
   };
 
   const handleCreateFeedbackLink = async (projectId: string) => {
     if (!conn.workspaceId) return;
-    const res = await apiRequest<{ public_path: string }>(
-      conn,
-      `/api/v1/workspaces/${conn.workspaceId}/projects/${projectId}/feedback-endpoint`,
-      { method: "POST", body: JSON.stringify({ enabled: true, daily_submission_limit: 50 }) },
-    );
-    const fullUrl = `${conn.backendUrl.replace(/\/+$/, "")}${res.public_path}`;
-    setFeedbackLinks((prev) => ({ ...prev, [projectId]: fullUrl }));
-    showNotice("ok", `公开反馈链接已创建：${fullUrl}`);
+    try {
+      const res = await apiRequest<{ public_path: string }>(
+        conn,
+        `/api/v1/workspaces/${conn.workspaceId}/projects/${projectId}/feedback-endpoint`,
+        { method: "POST", body: JSON.stringify({ enabled: true, daily_submission_limit: 50 }) },
+      );
+      const fullUrl = `${conn.backendUrl.replace(/\/+$/, "")}${res.public_path}`;
+      setFeedbackLinks((prev) => ({ ...prev, [projectId]: fullUrl }));
+      showNotice("ok", `公开反馈链接已创建：${fullUrl}`);
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "创建反馈链接失败");
+    }
   };
 
   const handleCreateInvite = async () => {
     if (!conn.workspaceId) return;
-    const res = await apiRequest<{ invite_token: string; expires_at: string }>(
-      conn,
-      `/api/v1/workspaces/${conn.workspaceId}/invitations`,
-      { method: "POST", body: JSON.stringify({ role: "developer", max_uses: 5, expires_in_hours: 72 }) },
-    );
-    setInviteOutput(`邀请码（Developer，最多 5 次，72h 有效）：${res.invite_token}`);
+    try {
+      const res = await apiRequest<{ invite_token: string; expires_at: string }>(
+        conn,
+        `/api/v1/workspaces/${conn.workspaceId}/invitations`,
+        { method: "POST", body: JSON.stringify({ role: "developer", max_uses: 5, expires_in_hours: 72 }) },
+      );
+      setInviteOutput(res.invite_token);
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "生成邀请码失败");
+    }
   };
 
   const handleExportBackup = async () => {
     if (!conn.workspaceId) return;
-    const data = await apiRequest<Record<string, unknown>>(conn, `/api/v1/workspaces/${conn.workspaceId}/export`);
-    exportFile(`kumepo-backup-${conn.workspaceId}.json`, JSON.stringify(data, null, 2), "application/json");
-    showNotice("ok", "工作空间 JSON 备份已导出（不包含明文 API Key）");
+    try {
+      const data = await apiRequest<Record<string, unknown>>(conn, `/api/v1/workspaces/${conn.workspaceId}/export`);
+      exportFile(`kumepo-backup-${conn.workspaceId}.json`, JSON.stringify(data, null, 2), "application/json");
+      showNotice("ok", "工作空间 JSON 备份已导出（不包含明文 API Key）");
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "导出备份失败");
+    }
   };
 
   const handleBootstrapClaim = async () => {
@@ -456,6 +603,20 @@ export const App: React.FC = () => {
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "Bootstrap claim failed");
     }
+  };
+
+  const handleSwitchToLocal = () => {
+    const local: InstanceConnection = {
+      mode: "local",
+      backendUrl: "local://offline",
+      accessToken: null,
+      refreshToken: null,
+      workspaceId: "local_ws",
+      userName: "Local User",
+    };
+    setConn(local);
+    saveConnection(local);
+    showNotice("info", "Switched to 100% Local Offline Mode");
   };
 
   const handleAddTask = async (e: React.FormEvent) => {
@@ -523,8 +684,7 @@ export const App: React.FC = () => {
     setNewTaskTitle("");
   };
 
-  const handleToggleTask = async (task: Task) => {
-    const nextStatus: TaskStatus = task.status === "done" ? "open" : "done";
+  const handleSetTaskStatus = async (task: Task, nextStatus: TaskStatus) => {
     setTasks((prev) =>
       prev.map((t) =>
         t.id === task.id
@@ -537,6 +697,29 @@ export const App: React.FC = () => {
         method: "PATCH",
         body: JSON.stringify({ status: nextStatus }),
       }).catch(() => undefined);
+    }
+  };
+
+  const handleToggleTask = async (task: Task) => {
+    const nextStatus: TaskStatus = task.status === "done" ? "open" : "done";
+    await handleSetTaskStatus(task, nextStatus);
+  };
+
+  const handleSetInProgress = (task: Task, inProgress: boolean) => {
+    void handleSetTaskStatus(task, inProgress ? "in_progress" : "open");
+  };
+
+  const handleCaptureFile = async (f: File | undefined | null) => {
+    if (!f) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) {
+      showNotice("error", "仅支持 PNG / JPEG / WebP 截图");
+      return;
+    }
+    try {
+      const compressed = await compressImageAndStripExif(f);
+      setCaptureScreenshot(compressed);
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "截图处理失败");
     }
   };
 
@@ -604,6 +787,27 @@ export const App: React.FC = () => {
     showNotice("ok", "Saved locally to Inbox (offline-first)");
   };
 
+  const handleCreateProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newProjectName.trim();
+    if (!name) return;
+    try {
+      if (conn.mode === "self_hosted" && conn.workspaceId) {
+        await apiRequest(conn, `/api/v1/workspaces/${conn.workspaceId}/projects`, {
+          method: "POST",
+          body: JSON.stringify({ name }),
+        });
+        await refreshCloudWorkspace();
+      } else {
+        setProjects((p) => [...p, { id: makeLocalId("prj"), name, description: "", color_token: "accent.blue" }]);
+      }
+      setNewProjectName("");
+      showNotice("ok", `项目「${name}」已创建`);
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "创建项目失败");
+    }
+  };
+
   const handleDispatchRun = async () => {
     if (conn.mode !== "self_hosted" || !conn.workspaceId) {
       showNotice("error", "Connect a Self-Hosted Kumepo Relay and pair a Runner first.");
@@ -613,6 +817,7 @@ export const App: React.FC = () => {
       showNotice("error", "Select a project and enter instructions for the Agent.");
       return;
     }
+    setBusyKey("dispatch");
     try {
       const res = await apiRequest<{ id: string }>(conn, `/api/v1/workspaces/${conn.workspaceId}/runs`, {
         method: "POST",
@@ -628,21 +833,35 @@ export const App: React.FC = () => {
       await refreshCloudWorkspace();
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "Dispatch failed");
+    } finally {
+      setBusyKey(null);
     }
   };
 
   const handleLoadRunEvents = async (runId: string) => {
+    if (selectedRunId === runId) {
+      // Toggle collapse
+      setSelectedRunId(null);
+      return;
+    }
     setSelectedRunId(runId);
+    setSelectedRunEvents([]);
+    setRunEventsError(null);
     if (conn.mode !== "self_hosted" || !conn.workspaceId) return;
-    const res = await apiRequest<{ events: Array<{ sequence: number; kind: string; text?: string; diff_unified?: string }> }>(
-      conn,
-      `/api/v1/workspaces/${conn.workspaceId}/runs/${runId}/events`,
-    );
-    setSelectedRunEvents(res.events);
+    setRunEventsLoading(true);
+    try {
+      const res = await apiRequest<{ events: RunEvent[] }>(conn, `/api/v1/workspaces/${conn.workspaceId}/runs/${runId}/events`);
+      setSelectedRunEvents(res.events);
+    } catch (err) {
+      setRunEventsError(err instanceof Error ? err.message : "加载事件日志失败");
+    } finally {
+      setRunEventsLoading(false);
+    }
   };
 
   const handleDecideApproval = async (approvalId: string, decision: "approve_once" | "approve_session" | "deny") => {
     if (!conn.workspaceId) return;
+    setBusyKey(`approval:${approvalId}`);
     try {
       await apiRequest(conn, `/api/v1/workspaces/${conn.workspaceId}/approvals/${approvalId}/decide`, {
         method: "POST",
@@ -652,6 +871,8 @@ export const App: React.FC = () => {
       await refreshCloudWorkspace();
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "Failed to submit approval decision");
+    } finally {
+      setBusyKey(null);
     }
   };
 
@@ -683,6 +904,37 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleRotateKeys = async () => {
+    if (!conn.workspaceId) return;
+    try {
+      const r = await apiRequest<{ rotated: number; target_version: string }>(
+        conn,
+        `/api/v1/workspaces/${conn.workspaceId}/providers/rotate-keys`,
+        { method: "POST" },
+      );
+      showNotice("ok", `密钥轮换完成：已重加密 ${r.rotated} 条凭证至 ${r.target_version}`);
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "密钥轮换失败");
+    }
+  };
+
+  const handleTestProvider = async (providerId: string) => {
+    if (!conn.workspaceId) return;
+    setBusyKey(`provider:${providerId}`);
+    try {
+      const r = await apiRequest<{ ok: boolean; model_used: string }>(
+        conn,
+        `/api/v1/workspaces/${conn.workspaceId}/providers/${providerId}/test`,
+        { method: "POST" },
+      );
+      showNotice("ok", `连通性测试成功：${r.model_used}`);
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "连通性测试失败");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handleGeneratePairing = async () => {
     if (!conn.workspaceId) return;
     try {
@@ -691,9 +943,7 @@ export const App: React.FC = () => {
         `/api/v1/workspaces/${conn.workspaceId}/devices/pair`,
         { method: "POST", body: JSON.stringify({ device_name: "Developer Workstation" }) },
       );
-      setPairingOutput(
-        `kumepo pair --url ${res.backend_url} --code ${res.pairing_code}  (expires ${res.expires_at})`,
-      );
+      setPairingOutput(`kumepo pair --url ${res.backend_url} --code ${res.pairing_code}  (expires ${res.expires_at})`);
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "Failed to generate pairing code");
     }
@@ -716,6 +966,30 @@ export const App: React.FC = () => {
     );
   }, [tasks, taskSearch]);
 
+  // Today view sections (search-aware, no task ever hidden)
+  const todaySections = useMemo(() => {
+    const filteredIds = new Set(filteredTasks.map((t) => t.id));
+    const overdue = overdueTasks.filter((t) => filteredIds.has(t.id) && t.status !== "done");
+    const overdueIds = new Set(overdue.map((t) => t.id));
+    const today = todayTasks.filter((t) => filteredIds.has(t.id) && !overdueIds.has(t.id) && t.status !== "done");
+    const todayIds = new Set(today.map((t) => t.id));
+    const other = filteredTasks.filter((t) => t.status !== "done" && !overdueIds.has(t.id) && !todayIds.has(t.id));
+    const done = filteredTasks.filter((t) => t.status === "done");
+    return { overdue, today, other, done };
+  }, [filteredTasks, overdueTasks, todayTasks]);
+
+  const projectNameById = useMemo(() => {
+    const m = new Map<string, string>();
+    projects.forEach((p) => m.set(p.id, p.name));
+    return m;
+  }, [projects]);
+
+  const pendingApprovals = approvals.filter((a) => a.status === "pending");
+  const openTaskCount = tasks.filter((t) => t.status !== "done" && !t.deleted_at).length;
+  const onlineDeviceCount = devices.filter((d) => d.status === "online").length;
+  const cloudLoading = isCloud && !hasLoadedCloud && syncState !== "error";
+  const permissionDenied = !!syncError && /\b403\b|forbidden|permission|denied|unauthori[sz]ed|\b401\b|无权限/i.test(syncError);
+
   const exportFile = (filename: string, content: string, mime: string) => {
     const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
@@ -726,869 +1000,1533 @@ export const App: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  const openCapture = (kind?: "auto" | "todo" | "idea" | "bug") => {
+    if (kind) setCaptureKind(kind);
+    setCaptureOpen(true);
+    setMoreOpen(false);
+  };
+
+  const goTo = (id: TabId) => {
+    setTab(id);
+    setMoreOpen(false);
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* Navigation model                                                    */
+  /* ------------------------------------------------------------------ */
+  const navGroups: Array<{ label: string; items: Array<{ id: TabId; label: string; icon: React.ComponentType<{ size?: number }>; count?: number; alert?: boolean }> }> = [
+    {
+      label: "个人",
+      items: [
+        { id: "today", label: "今天", icon: Sparkles, count: todaySections.overdue.length + todaySections.today.length || undefined },
+        { id: "inbox", label: "收件箱", icon: Inbox, count: items.length || undefined },
+        { id: "tasks", label: "任务", icon: ListTodo, count: openTaskCount || undefined },
+      ],
+    },
+    {
+      label: "协作",
+      items: [
+        { id: "projects", label: "项目", icon: FolderKanban, count: projects.length || undefined },
+        { id: "agents", label: "Agent Hub", icon: Cpu, count: pendingApprovals.length || undefined, alert: pendingApprovals.length > 0 },
+        { id: "bugs", label: "Bug 中心", icon: Bug, count: bugs.length || undefined },
+      ],
+    },
+    {
+      label: "管理",
+      items: [
+        { id: "workspace", label: "工作空间", icon: Users },
+        { id: "settings", label: "设置", icon: Settings },
+      ],
+    },
+  ];
+
+  const connectionLabel =
+    conn.mode === "local"
+      ? "本地模式"
+      : wsStatus === "connected"
+        ? "实时连接"
+        : wsStatus === "connecting"
+          ? "正在连接…"
+          : "HTTP 同步";
+  const connectionTone: "ok" | "warn" | "off" | "err" = isOffline
+    ? "off"
+    : conn.mode === "local"
+      ? "off"
+      : syncState === "error"
+        ? "err"
+        : wsStatus === "connected"
+          ? "ok"
+          : "warn";
+
+  const workspaceName = conn.mode === "local" ? "本地空间" : conn.userName ? `${conn.userName} 的空间` : "Kumepo Space";
+
+  const showSearch = tab === "today" || tab === "tasks";
+  const pageMeta = PAGE_META[tab];
+
+  /* ------------------------------------------------------------------ */
+  /* Reusable fragments                                                  */
+  /* ------------------------------------------------------------------ */
+  const quickAddForm = (
+    <form onSubmit={handleAddTask} className="row quick-add" aria-label="快速添加任务">
+      <span className="quick-add-icon" aria-hidden>
+        <Plus size={16} />
+      </span>
+      <input
+        ref={quickAddRef}
+        className="inline-input"
+        placeholder="添加任务，回车保存"
+        value={newTaskTitle}
+        onChange={(e) => setNewTaskTitle(e.target.value)}
+        aria-label="任务标题"
+      />
+      <div className="quick-add-controls">
+        <select
+          className="inline-select"
+          value={newTaskPriority}
+          onChange={(e) => setNewTaskPriority(e.target.value as TaskPriority)}
+          aria-label="优先级"
+        >
+          <option value="none">无优先级</option>
+          <option value="low">低</option>
+          <option value="medium">中</option>
+          <option value="high">高</option>
+          <option value="urgent">紧急</option>
+        </select>
+        <input
+          type="date"
+          className="inline-select"
+          value={newTaskDueDate}
+          onChange={(e) => setNewTaskDueDate(e.target.value)}
+          aria-label="截止日期"
+        />
+        <button type="submit" className="km-btn km-btn-primary km-btn-sm" disabled={!newTaskTitle.trim()}>
+          添加
+        </button>
+      </div>
+    </form>
+  );
+
+  const renderTaskGroup = (list: Task[], opts: { showStatus?: boolean } = {}) => (
+    <div className={`list-group ${compactMode ? "is-compact" : ""}`}>
+      {list.map((t) => (
+        <TaskRow
+          key={t.id}
+          task={t}
+          projectName={t.project_id ? projectNameById.get(t.project_id) ?? null : null}
+          showStatus={opts.showStatus}
+          onToggle={(task) => void handleToggleTask(task)}
+          onSetInProgress={handleSetInProgress}
+        />
+      ))}
+    </div>
+  );
+
+  const searchBox = (
+    <label className="search-box">
+      <Search size={14} aria-hidden />
+      <input
+        type="search"
+        placeholder="搜索任务"
+        value={taskSearch}
+        onChange={(e) => setTaskSearch(e.target.value)}
+        aria-label="搜索任务"
+      />
+      {taskSearch && (
+        <button type="button" className="search-clear" onClick={() => setTaskSearch("")} aria-label="清除搜索">
+          <X size={12} />
+        </button>
+      )}
+    </label>
+  );
+
   return (
     <div className="app-shell">
-      {/* Desktop / Tablet Sidebar */}
-      <aside className="app-sidebar" aria-label="Primary Navigation">
-        <div className="brand-lockup">
-          <PepoAvatar state={pepoState} variant={pepoVariant} accessory={pepoAccessory} size={42} darkMode={darkMode} />
-          <div>
-            <div className="brand-wordmark">
-              kumepo<span className="dot">.</span>
-            </div>
-            <div style={{ fontSize: "0.73rem", color: "var(--km-text-secondary)" }}>
-              {conn.mode === "local"
-                ? "Local Mode (Offline)"
-                : wsStatus === "connected"
-                  ? "Self-Hosted · WS 实时在线"
-                  : "Self-Hosted · HTTP 同步"}
-            </div>
-          </div>
+      <a href="#main-content" className="skip-link">
+        跳到主要内容
+      </a>
+
+      {/* ============ Desktop Sidebar ============ */}
+      <aside className="sidebar" aria-label="主导航">
+        <div className="sidebar-brand">
+          <span className="brand-mark">
+            <PepoAvatar mono size={22} state="idle" />
+          </span>
+          <span className="brand-wordmark">
+            kumepo<span className="dot">.</span>
+          </span>
         </div>
 
-        <button className="km-btn km-btn-primary" onClick={() => setCaptureOpen(true)} style={{ width: "100%" }}>
-          <Plus size={18} /> 快速记录 Capture
+        <button type="button" className="ws-switcher" onClick={() => goTo("workspace")} title="工作空间与实例连接">
+          <span className="ws-avatar" aria-hidden>
+            {(conn.userName || "K").slice(0, 1).toUpperCase()}
+          </span>
+          <span className="ws-text">
+            <span className="ws-name">{workspaceName}</span>
+            <span className="ws-sub">{conn.mode === "local" ? "离线 · 仅此浏览器" : conn.backendUrl.replace(/^https?:\/\//, "")}</span>
+          </span>
+          <ChevronsUpDown size={14} aria-hidden className="ws-chevron" />
         </button>
 
-        <nav style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          {(
-            [
-              ["today", "今天 Today", Sparkles],
-              ["inbox", `收件箱 Inbox (${items.length})`, Inbox],
-              ["tasks", `任务 Tasks (${tasks.filter((t) => t.status !== "done").length})`, Check],
-              ["projects", `项目 Projects (${projects.length})`, FolderKanban],
-              ["agents", `Agent Hub (${devices.filter((d) => d.status === "online").length})`, Cpu],
-              ["bugs", `Bug 中心 (${bugs.length})`, Bug],
-              ["workspace", "工作空间 Workspace", Users],
-              ["settings", "设置 Settings", Settings],
-            ] as const
-          ).map(([id, label, Icon]) => (
-            <button key={id} className={`nav-item ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>
-              <Icon size={18} />
-              <span>{label}</span>
-            </button>
+        <button type="button" className="km-btn km-btn-primary sidebar-capture" onClick={() => openCapture()}>
+          <Plus size={16} aria-hidden /> 快速记录
+        </button>
+
+        <nav className="sidebar-nav">
+          {navGroups.map((g) => (
+            <div key={g.label} className="nav-group">
+              <div className="nav-group-label">{g.label}</div>
+              {g.items.map(({ id, label, icon: Icon, count, alert }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`nav-item ${tab === id ? "active" : ""}`}
+                  onClick={() => goTo(id)}
+                  aria-current={tab === id ? "page" : undefined}
+                >
+                  <Icon size={16} />
+                  <span className="nav-label">{label}</span>
+                  {count !== undefined && <span className={`nav-count ${alert ? "is-alert" : ""}`}>{count}</span>}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
 
-        <div style={{ marginTop: "auto", display: "flex", gap: 8 }}>
-          <button
-            className="km-btn"
-            style={{ flex: 1 }}
-            onClick={() => setDarkMode((d) => !d)}
-            aria-label="Toggle Light/Dark Theme"
-          >
-            {darkMode ? <Sun size={16} /> : <Moon size={16} />}
-            {darkMode ? "浅色" : "深色"}
-          </button>
-          {conn.mode === "self_hosted" && (
-            <button className="km-btn" onClick={() => void refreshCloudWorkspace()} aria-label="Sync Now">
-              <RefreshCw size={16} />
-            </button>
-          )}
+        <div className="sidebar-footer">
+          <div className="sync-status" role="status" aria-live="polite">
+            <span className={`status-dot is-${connectionTone}`} aria-hidden />
+            <span className="sync-text">
+              {isOffline ? "离线 · 本地保存" : connectionLabel}
+              {isCloud && (
+                <span className="sync-sub">
+                  {syncState === "loading" ? "同步中…" : syncState === "error" ? "上次同步失败" : `上次同步 ${formatRelative(lastSyncedAt)}`}
+                </span>
+              )}
+            </span>
+            {conn.mode === "self_hosted" && (
+              <button
+                type="button"
+                className="icon-btn icon-btn-sm"
+                onClick={() => void refreshCloudWorkspace()}
+                aria-label="立即同步"
+                title="立即同步"
+                disabled={syncState === "loading"}
+              >
+                <RefreshCw size={14} className={syncState === "loading" ? "spin" : undefined} />
+              </button>
+            )}
+          </div>
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <main className="app-main">
-        {isOffline && (
-          <div className="km-card km-card-compact" style={{ background: "var(--km-accent-peach)", marginBottom: 14, display: "flex", alignItems: "center", gap: 10 }}>
-            <WifiOff size={18} />
-            <strong>离线模式 Offline</strong> — 所有任务与记录保存在本地，恢复联网后增量同步。
+      {/* ============ Main ============ */}
+      <div className="app-main">
+        <header className="topbar">
+          <div className="topbar-brand-mobile">
+            <PepoAvatar mono size={20} state="idle" />
+            <span className="brand-wordmark">
+              kumepo<span className="dot">.</span>
+            </span>
           </div>
-        )}
-
-        {notice && (
-          <div
-            role="status"
-            className="km-card km-card-compact"
-            style={{
-              marginBottom: 14,
-              background:
-                notice.kind === "error"
-                  ? "var(--km-danger-surface)"
-                  : notice.kind === "ok"
-                    ? "var(--km-accent-green)"
-                    : "var(--km-accent-blue)",
-              color:
-                notice.kind === "error"
-                  ? "var(--km-danger-text)"
-                  : notice.kind === "ok"
-                    ? "var(--km-accent-green-text)"
-                    : "var(--km-accent-blue-text)",
-              fontWeight: 700,
-            }}
-          >
-            {notice.text}
-          </div>
-        )}
-
-        {/* TODAY TAB */}
-        {tab === "today" && (
-          <section>
-            <div className="app-header">
-              <div>
-                <h1 style={{ margin: 0, fontSize: "1.65rem" }}>今天 Today</h1>
-                <div style={{ color: "var(--km-text-secondary)", fontSize: "0.9rem" }}>
-                  {new Date().toLocaleDateString("zh-CN", { weekday: "long", month: "long", day: "numeric" })} ·{" "}
-                  {KUMEPO_BRAND.slogans.zhCN}
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button className="km-btn" onClick={() => setCompactMode((c) => !c)}>
-                  {compactMode ? "舒适视图" : "紧凑视图"}
-                </button>
-                <button className="km-btn km-btn-lavender" onClick={() => setCaptureOpen(true)}>
-                  <Mic size={16} /> 速记 / 截图 Bug
-                </button>
-              </div>
-            </div>
-
-            {showPepoDecor && (
-              <div className="pepo-banner">
-                <PepoAvatar state={pepoState} variant={pepoVariant} accessory={pepoAccessory} size={76} darkMode={darkMode} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <strong>Pepo · {PEPO_STATE_LABELS[pepoState].zhCN}</strong>
-                    <span className="km-badge km-badge-blue">
-                      今日 {todayTasks.length} 项 · 延期 {overdueTasks.length} 项
-                    </span>
-                    {approvals.filter((a) => a.status === "pending").length > 0 && (
-                      <span className="km-badge km-badge-peach">
-                        <ShieldAlert size={13} /> 待审批 {approvals.filter((a) => a.status === "pending").length}
-                      </span>
-                    )}
-                  </div>
-                  <p style={{ margin: "6px 0 0", color: "var(--km-text-secondary)", fontSize: "0.9rem" }}>
-                    Todo 引擎完全独立于 AI 与 Runner。随时离线记录，需要时再一键交给你授权电脑上的 Coding Agent。
-                  </p>
-                </div>
-              </div>
-            )}
-
-            <form onSubmit={handleAddTask} className="km-card" style={{ marginBottom: 18, display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <input
-                className="km-input"
-                style={{ flex: "1 1 240px" }}
-                placeholder="记一条今天要做的事…（回车直接保存）"
-                value={newTaskTitle}
-                onChange={(e) => setNewTaskTitle(e.target.value)}
-              />
-              <select
-                className="km-select"
-                style={{ width: 130 }}
-                value={newTaskPriority}
-                onChange={(e) => setNewTaskPriority(e.target.value as TaskPriority)}
-                aria-label="Priority"
-              >
-                <option value="none">无优先级</option>
-                <option value="low">低 Low</option>
-                <option value="medium">中 Medium</option>
-                <option value="high">高 High</option>
-                <option value="urgent">紧急 Urgent</option>
-              </select>
-              <input
-                type="date"
-                className="km-input"
-                style={{ width: 155 }}
-                value={newTaskDueDate}
-                onChange={(e) => setNewTaskDueDate(e.target.value)}
-                aria-label="Due Date"
-              />
-              <button type="submit" className="km-btn km-btn-primary">
-                <Plus size={17} /> 添加任务
-              </button>
-            </form>
-
-            {filteredTasks.length === 0 ? (
-              <div className="km-card" style={{ textAlign: "center", padding: "36px 20px" }}>
-                <PepoAvatar state="idle" variant={pepoVariant} size={88} darkMode={darkMode} />
-                <h3 style={{ marginBottom: 6 }}>今天还没有待办</h3>
-                <p style={{ color: "var(--km-text-secondary)", marginTop: 0 }}>
-                  输入第一条任务，或点击「快速记录」随时语音 / 粘贴截图。
-                </p>
-              </div>
-            ) : (
-              filteredTasks.map((task) => (
-                <div
-                  key={task.id}
-                  className={`task-row ${task.status === "done" ? "done" : ""}`}
-                  style={compactMode ? { padding: "9px 12px" } : undefined}
-                >
-                  <button
-                    className={`task-check ${task.status === "done" ? "checked" : ""}`}
-                    onClick={() => void handleToggleTask(task)}
-                    aria-label={task.status === "done" ? "Mark incomplete" : "Mark complete"}
-                  >
-                    {task.status === "done" && <Check size={15} />}
-                  </button>
-                  <div style={{ flex: 1 }}>
-                    <div
-                      style={{
-                        fontWeight: 700,
-                        textDecoration: task.status === "done" ? "line-through" : "none",
-                      }}
-                    >
-                      {task.title}
-                    </div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
-                      {task.all_day_date && <span className="km-badge km-badge-blue">{task.all_day_date}</span>}
-                      {task.priority !== "none" && <span className="km-badge km-badge-peach">{task.priority}</span>}
-                      {task.tags.map((tag) => (
-                        <span key={tag} className="km-badge km-badge-yellow">
-                          #{tag}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </section>
-        )}
-
-        {/* INBOX TAB */}
-        {tab === "inbox" && (
-          <section>
-            <div className="app-header">
-              <h1 style={{ margin: 0 }}>收件箱 Inbox</h1>
-              <button className="km-btn km-btn-primary" onClick={() => setCaptureOpen(true)}>
-                <Plus size={16} /> 新建原始记录
-              </button>
-            </div>
-            {items.length === 0 ? (
-              <div className="km-card" style={{ textAlign: "center", padding: 32 }}>
-                <PepoAvatar state="organizing" variant={pepoVariant} size={84} darkMode={darkMode} />
-                <p style={{ color: "var(--km-text-secondary)" }}>收件箱空空如也。随时丢进来文字、语音转写、截图或链接。</p>
-              </div>
-            ) : (
-              items.map((item) => {
-                const draft = aiDraftByItem[item.id];
-                return (
-                  <div key={item.id} className="km-card" style={{ marginBottom: 12 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
-                      <span className="km-badge km-badge-yellow">
-                        {item.source_type} · {item.intent_kind}
-                      </span>
-                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                        {conn.mode === "self_hosted" && (
-                          <button className="km-btn km-btn-lavender" style={{ minHeight: 34, padding: "4px 12px" }} onClick={() => void handleOrganizeItem(item.id)}>
-                            <Sparkles size={14} /> AI 整理为 Todo 草案
-                          </button>
-                        )}
-                        <span style={{ fontSize: "0.8rem", color: "var(--km-text-muted)" }}>
-                          {new Date(item.created_at).toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
-                    <p style={{ margin: "6px 0", whiteSpace: "pre-wrap" }}>{item.original_text}</p>
-                    {draft && (
-                      <div style={{ marginTop: 10, padding: 12, borderRadius: 16, background: "var(--km-bg-subtle)", border: "1.5px solid var(--km-border-default)" }}>
-                        <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                          AI 草案摘要：{draft.summary} {draft.is_mock && <span className="km-badge km-badge-peach">MOCK_TEST</span>}
-                        </div>
-                        {draft.suggestions.map((s, idx) => (
-                          <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "6px 0", borderTop: "1px solid var(--km-border-default)" }}>
-                            <div>
-                              <strong>{s.title}</strong>
-                              <div style={{ fontSize: "0.8rem", color: "var(--km-text-secondary)" }}>{s.description}</div>
-                            </div>
-                            <button className="km-btn km-btn-green" style={{ minHeight: 34, padding: "4px 12px" }} onClick={() => void handleAcceptSuggestion(item.id, s)}>
-                              采纳创建 Todo
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </section>
-        )}
-
-        {/* TASKS MULTI-VIEW TAB */}
-        {tab === "tasks" && (
-          <section>
-            <div className="app-header">
-              <h1 style={{ margin: 0 }}>任务视图 Tasks</h1>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <input
-                  className="km-input"
-                  style={{ width: 200 }}
-                  placeholder="搜索任务…"
-                  value={taskSearch}
-                  onChange={(e) => setTaskSearch(e.target.value)}
-                />
-                <button className="km-btn" onClick={() => setViewMode(viewMode === "list" ? "kanban" : "list")}>
-                  {viewMode === "list" ? "看板视图 Kanban" : "列表视图 List"}
-                </button>
-                <button
-                  className="km-btn"
-                  onClick={() => exportFile("kumepo-tasks.md", exportTasksToMarkdown(tasks), "text/markdown")}
-                >
-                  <Download size={15} /> MD
-                </button>
-                <button
-                  className="km-btn"
-                  onClick={() => exportFile("kumepo-tasks.csv", exportTasksToCsv(tasks), "text/csv")}
-                >
-                  <Download size={15} /> CSV
-                </button>
-                <button
-                  className="km-btn"
-                  onClick={() => exportFile("kumepo-tasks.ics", exportTasksToICalendar(tasks), "text/calendar")}
-                >
-                  <Download size={15} /> iCal
-                </button>
-              </div>
-            </div>
-
-            {viewMode === "kanban" ? (
-              <div className="kanban-grid">
-                {(["inbox", "open", "in_progress", "done"] as const).map((colStatus) => (
-                  <div key={colStatus} className="kanban-col">
-                    <h3 style={{ marginTop: 0, textTransform: "uppercase", fontSize: "0.85rem" }}>{colStatus}</h3>
-                    {filteredTasks
-                      .filter((t) => t.status === colStatus)
-                      .map((t) => (
-                        <div key={t.id} className="km-card km-card-compact" style={{ marginBottom: 8 }}>
-                          <div style={{ fontWeight: 700 }}>{t.title}</div>
-                          <div style={{ fontSize: "0.78rem", color: "var(--km-text-secondary)", marginTop: 4 }}>
-                            {t.priority} {t.all_day_date ? `· ${t.all_day_date}` : ""}
-                          </div>
-                        </div>
-                      ))}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              filteredTasks.map((t) => (
-                <div key={t.id} className={`task-row ${t.status === "done" ? "done" : ""}`}>
-                  <button className={`task-check ${t.status === "done" ? "checked" : ""}`} onClick={() => void handleToggleTask(t)}>
-                    {t.status === "done" && <Check size={15} />}
-                  </button>
-                  <div>
-                    <div style={{ fontWeight: 700 }}>{t.title}</div>
-                    <div style={{ fontSize: "0.82rem", color: "var(--km-text-secondary)" }}>
-                      状态: {t.status} · 优先级: {t.priority}
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </section>
-        )}
-
-        {/* PROJECTS TAB */}
-        {tab === "projects" && (
-          <section>
-            <div className="app-header">
-              <h1 style={{ margin: 0 }}>项目 Projects</h1>
+          <h1 className="page-title">{pageMeta.title}</h1>
+          <div className="topbar-actions">
+            {showSearch && <div className="hide-mobile">{searchBox}</div>}
+            {conn.mode === "self_hosted" && (
               <button
-                className="km-btn km-btn-primary"
-                onClick={async () => {
-                  const name = prompt("新项目名称 Project Name:");
-                  if (!name?.trim()) return;
-                  if (conn.mode === "self_hosted" && conn.workspaceId) {
-                    await apiRequest(conn, `/api/v1/workspaces/${conn.workspaceId}/projects`, {
-                      method: "POST",
-                      body: JSON.stringify({ name: name.trim() }),
-                    });
-                    await refreshCloudWorkspace();
-                  } else {
-                    setProjects((p) => [...p, { id: makeLocalId("prj"), name: name.trim(), description: "", color_token: "accent.blue" }]);
-                  }
-                }}
+                type="button"
+                className="icon-btn show-mobile-only"
+                onClick={() => void refreshCloudWorkspace()}
+                aria-label="立即同步"
+                disabled={syncState === "loading"}
               >
-                <Plus size={16} /> 创建项目
+                <RefreshCw size={16} className={syncState === "loading" ? "spin" : undefined} />
               </button>
+            )}
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setDarkMode((d) => !d)}
+              aria-label={darkMode ? "切换到浅色主题" : "切换到深色主题"}
+              title={darkMode ? "浅色主题" : "深色主题"}
+            >
+              {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+          </div>
+        </header>
+
+        <main id="main-content" className="content" tabIndex={-1}>
+          {pageMeta.subtitle && <p className="page-intro">{pageMeta.subtitle}</p>}
+
+          {showSearch && <div className="show-mobile-only mobile-search">{searchBox}</div>}
+
+          {isOffline && (
+            <div className="banner banner-warn" role="status">
+              <WifiOff size={16} aria-hidden />
+              <div className="banner-body">
+                <strong>离线</strong>
+                <span className="banner-text">任务与记录会保存在本地，恢复联网后再同步。</span>
+              </div>
             </div>
-            <div className="grid-2">
-              {projects.map((p) => (
-                <div key={p.id} className="km-card">
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <h3 style={{ margin: "0 0 6px" }}>{p.name}</h3>
-                    {conn.mode === "self_hosted" && (
-                      <button className="km-btn" style={{ minHeight: 34, padding: "4px 10px" }} onClick={() => void handleCreateFeedbackLink(p.id)}>
-                        生成公开反馈页
-                      </button>
-                    )}
-                  </div>
-                  <p style={{ margin: 0, color: "var(--km-text-secondary)", fontSize: "0.9rem" }}>
-                    {p.description || "无描述"} · ID: <code>{p.id}</code>
-                  </p>
-                  {feedbackLinks[p.id] && (
-                    <div style={{ marginTop: 8, fontSize: "0.82rem" }}>
-                      公开反馈地址：<code>{feedbackLinks[p.id]}</code>
-                    </div>
+          )}
+
+          {syncError && !isOffline && (
+            <ErrorState
+              message={syncError}
+              permissionDenied={permissionDenied}
+              onRetry={() => void refreshCloudWorkspace()}
+              extraAction={
+                permissionDenied && tab !== "workspace" ? (
+                  <button type="button" className="km-btn km-btn-ghost km-btn-sm" onClick={() => goTo("workspace")}>
+                    检查连接
+                  </button>
+                ) : undefined
+              }
+            />
+          )}
+
+          {/* ---------------- TODAY ---------------- */}
+          {tab === "today" && (
+            <section aria-label="今天">
+              <div className="page-toolbar">
+                <span className="toolbar-text">
+                  {new Date().toLocaleDateString("zh-CN", { weekday: "long", month: "long", day: "numeric" })}
+                  <span className="toolbar-sep">·</span>
+                  <span className="muted">{KUMEPO_BRAND.slogans.zhCN}</span>
+                </span>
+                <div className="toolbar-actions hide-mobile">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => setCompactMode((c) => !c)}
+                    aria-pressed={compactMode}
+                    aria-label={compactMode ? "切换为舒适密度" : "切换为紧凑密度"}
+                    title={compactMode ? "舒适密度" : "紧凑密度"}
+                  >
+                    <Rows3 size={16} />
+                  </button>
+                  <button type="button" className="icon-btn" onClick={() => openCapture()} aria-label="速记 / 截图 Bug" title="速记 / 截图 Bug">
+                    <Mic size={16} />
+                  </button>
+                </div>
+              </div>
+
+              {showPepoDecor && (
+                <div className="status-strip" role="status">
+                  <PepoAvatar state={pepoState} variant={pepoVariant} accessory={pepoAccessory} size={24} darkMode={darkMode} reducedMotion />
+                  <span className="status-strip-label">Pepo · {PEPO_STATE_LABELS[pepoState].zhCN}</span>
+                  <span className="status-strip-sep" aria-hidden />
+                  <span className="muted">今日 {todayTasks.length} 项</span>
+                  <span className={overdueTasks.length > 0 ? "text-danger" : "muted"}>逾期 {overdueTasks.length} 项</span>
+                  {pendingApprovals.length > 0 && (
+                    <button type="button" className="km-badge km-badge-yellow badge-btn" onClick={() => goTo("agents")}>
+                      <ShieldAlert size={12} aria-hidden /> 待审批 {pendingApprovals.length}
+                    </button>
                   )}
                 </div>
-              ))}
-            </div>
-          </section>
-        )}
+              )}
 
-        {/* AGENT HUB TAB */}
-        {tab === "agents" && (
-          <section>
-            <div className="app-header">
-              <div>
-                <h1 style={{ margin: 0 }}>Kumepo Hub · 远程 Agent 控制中心</h1>
-                <div style={{ color: "var(--km-text-secondary)", fontSize: "0.88rem" }}>
-                  所有 Coding Agent 与代码修改均运行在你授权的电脑 Runner，绝不在 Cloudflare 执行。
+              <div className="list-group">{quickAddForm}</div>
+
+              {cloudLoading && tasks.length === 0 ? (
+                <div className="list-group">
+                  <SkeletonRows rows={4} label="正在加载任务…" />
                 </div>
-              </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button className="km-btn" onClick={() => setHighDensityLogs((v) => !v)}>
-                  <Terminal size={15} /> {highDensityLogs ? "标准日志" : "高密度审查"}
-                </button>
-                <button className="km-btn km-btn-lavender" onClick={() => void handleGeneratePairing()}>
-                  生成 Runner 配对码
-                </button>
-              </div>
-            </div>
-
-            {pairingOutput && (
-              <div className="km-card" style={{ marginBottom: 16, background: "var(--km-accent-yellow)" }}>
-                <strong>在你的电脑终端运行以配对 Runner（单次有效，5 分钟过期）：</strong>
-                <pre className="km-terminal" style={{ marginTop: 8 }}>{pairingOutput}</pre>
-              </div>
-            )}
-
-            {/* Pending Approvals */}
-            {approvals.filter((a) => a.status === "pending").length > 0 && (
-              <div className="km-card" style={{ marginBottom: 16, borderColor: "var(--km-danger-strong)" }}>
-                <h3 style={{ marginTop: 0, display: "flex", alignItems: "center", gap: 8 }}>
-                  <ShieldAlert size={18} /> 待人工审批 Tool Approvals
-                </h3>
-                {approvals
-                  .filter((a) => a.status === "pending")
-                  .map((a) => (
-                    <div key={a.id} style={{ padding: "10px 0", borderTop: "1px solid var(--km-border-default)" }}>
-                      <div>
-                        <strong>{a.tool_name}</strong>{" "}
-                        <span className="km-badge km-badge-danger">{a.risk_level}</span>
-                      </div>
-                      <pre className="km-terminal" style={{ margin: "8px 0" }}>{a.command_or_scope}</pre>
-                      <div style={{ display: "flex", gap: 8 }}>
-                        <button className="km-btn km-btn-green" onClick={() => void handleDecideApproval(a.id, "approve_once")}>
-                          仅本次批准
+              ) : filteredTasks.length === 0 ? (
+                <div className="list-group">
+                  <EmptyState
+                    title={taskSearch ? "没有匹配的任务" : "今天还没有待办"}
+                    description={taskSearch ? `没有标题或描述包含「${taskSearch}」的任务。` : "在上方输入第一条任务，或用快速记录保存语音和截图。"}
+                    pepoState="idle"
+                    pepoVariant={pepoVariant}
+                    showPepo={showPepoDecor}
+                    darkMode={darkMode}
+                    icon={<ListTodo size={20} />}
+                    action={
+                      taskSearch ? (
+                        <button type="button" className="km-btn km-btn-sm" onClick={() => setTaskSearch("")}>
+                          清除搜索
                         </button>
-                        <button className="km-btn km-btn-lavender" onClick={() => void handleDecideApproval(a.id, "approve_session")}>
-                          本会话批准
+                      ) : (
+                        <button type="button" className="km-btn km-btn-primary km-btn-sm" onClick={() => quickAddRef.current?.focus()}>
+                          <Plus size={14} aria-hidden /> 添加任务
                         </button>
-                        <button className="km-btn km-btn-danger" onClick={() => void handleDecideApproval(a.id, "deny")}>
-                          拒绝执行
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            )}
-
-            <div className="grid-2" style={{ marginBottom: 16 }}>
-              <div className="km-card">
-                <h3 style={{ marginTop: 0 }}>已配对设备 Runners ({devices.length})</h3>
-                {devices.length === 0 ? (
-                  <p style={{ color: "var(--km-text-secondary)" }}>暂无配对设备。点击上方「生成 Runner 配对码」绑定你的电脑。</p>
-                ) : (
-                  devices.map((d) => (
-                    <div key={d.id} style={{ padding: "8px 0", borderBottom: "1px solid var(--km-border-default)" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between" }}>
-                        <strong>{d.name}</strong>
-                        <span className={`km-badge ${d.status === "online" ? "km-badge-green" : "km-badge-peach"}`}>
-                          {d.status}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: "0.8rem", color: "var(--km-text-secondary)" }}>
-                        {d.platform} · 指纹 {d.device_fingerprint} · {d.agents.length} 个 Agent
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              <div className="km-card">
-                <h3 style={{ marginTop: 0 }}>派发远程 Agent 任务</h3>
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <select className="km-select" value={dispatchProjectId} onChange={(e) => setDispatchProjectId(e.target.value)}>
-                    <option value="">选择已授权项目…</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select className="km-select" value={dispatchAdapterId} onChange={(e) => setDispatchAdapterId(e.target.value)}>
-                    <option value="codex">OpenAI Codex CLI</option>
-                    <option value="claude_code">Claude Code CLI</option>
-                    <option value="opencode">OpenCode (ACP)</option>
-                    <option value="gemini_cli">Gemini CLI (ACP)</option>
-                    <option value="acp_test">Kumepo ACP Test Agent [TEST]</option>
-                  </select>
-                  <textarea
-                    className="km-textarea"
-                    rows={3}
-                    placeholder="描述你想让电脑上的 Agent 在隔离 Git Worktree 中执行的任务…"
-                    value={dispatchPrompt}
-                    onChange={(e) => setDispatchPrompt(e.target.value)}
+                      )
+                    }
                   />
-                  <button className="km-btn km-btn-primary" onClick={() => void handleDispatchRun()}>
-                    派发到 Runner
+                </div>
+              ) : (
+                <>
+                  {todaySections.overdue.length > 0 && (
+                    <>
+                      <SectionHeader title="已逾期" count={todaySections.overdue.length} tone="danger" />
+                      {renderTaskGroup(todaySections.overdue)}
+                    </>
+                  )}
+                  {todaySections.today.length > 0 && (
+                    <>
+                      <SectionHeader title="今天" count={todaySections.today.length} />
+                      {renderTaskGroup(todaySections.today)}
+                    </>
+                  )}
+                  {todaySections.other.length > 0 && (
+                    <>
+                      <SectionHeader title="其他待办" count={todaySections.other.length} />
+                      {renderTaskGroup(todaySections.other)}
+                    </>
+                  )}
+                  {todaySections.done.length > 0 && (
+                    <>
+                      <SectionHeader title="已完成" count={todaySections.done.length} />
+                      {renderTaskGroup(todaySections.done)}
+                    </>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+
+          {/* ---------------- INBOX ---------------- */}
+          {tab === "inbox" && (
+            <section aria-label="收件箱">
+              <div className="page-toolbar">
+                <span className="toolbar-text muted">{items.length} 条原始记录</span>
+                <div className="toolbar-actions">
+                  <button type="button" className="km-btn km-btn-primary km-btn-sm" onClick={() => openCapture()}>
+                    <Plus size={14} aria-hidden /> 新建记录
                   </button>
                 </div>
               </div>
-            </div>
 
-            {/* Runs + Monospace Stream / Diff Inspector */}
-            <div className="km-card">
-              <h3 style={{ marginTop: 0 }}>执行记录与代码 Diff ({runs.length})</h3>
-              {runs.map((r) => (
-                <div key={r.id} style={{ padding: "10px 0", borderBottom: "1px solid var(--km-border-default)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <div>
-                      <strong>{r.adapter_id}</strong> · <span className="km-badge km-badge-blue">{r.status}</span>
-                      <div style={{ fontSize: "0.88rem", marginTop: 4 }}>{r.prompt}</div>
-                    </div>
-                    <button className="km-btn" onClick={() => void handleLoadRunEvents(r.id)}>
-                      查看日志 & Diff
-                    </button>
-                  </div>
-                  {selectedRunId === r.id && (
-                    <div style={{ marginTop: 10 }}>
-                      <div className="km-terminal" style={highDensityLogs ? { fontSize: "0.75rem", lineHeight: 1.35 } : undefined}>
-                        {selectedRunEvents.length === 0 ? (
-                          <div>暂无事件日志</div>
+              {cloudLoading && items.length === 0 ? (
+                <div className="list-group">
+                  <SkeletonRows rows={3} label="正在加载收件箱…" />
+                </div>
+              ) : items.length === 0 ? (
+                <div className="list-group">
+                  <EmptyState
+                    title="收件箱是空的"
+                    description="随时丢进文字、语音转写、截图或链接，稍后再整理。"
+                    pepoState="organizing"
+                    pepoVariant={pepoVariant}
+                    showPepo={showPepoDecor}
+                    darkMode={darkMode}
+                    icon={<Inbox size={20} />}
+                    action={
+                      <button type="button" className="km-btn km-btn-primary km-btn-sm" onClick={() => openCapture()}>
+                        <Plus size={14} aria-hidden /> 新建记录
+                      </button>
+                    }
+                  />
+                </div>
+              ) : (
+                <div className={`list-group ${compactMode ? "is-compact" : ""}`}>
+                  {items.map((item) => {
+                    const draft = aiDraftByItem[item.id];
+                    const SourceIcon = item.source_type === "image" ? ImageIcon : FileText;
+                    return (
+                      <div key={item.id} className="row row-block">
+                        <div className="row-line">
+                          <span className="row-icon" aria-hidden>
+                            <SourceIcon size={15} />
+                          </span>
+                          <div className="row-main">
+                            <div className="row-text clamp-3">{item.original_text || <span className="muted">（仅截图）</span>}</div>
+                            <div className="row-meta">
+                              <span className="km-badge">{item.intent_kind}</span>
+                              <span>{item.source_type}</span>
+                              <span>{formatDateTime(item.created_at)}</span>
+                              {item.attachment_ids && item.attachment_ids.length > 0 && <span>{item.attachment_ids.length} 个附件</span>}
+                            </div>
+                          </div>
+                          {conn.mode === "self_hosted" && (
+                            <div className="row-actions is-visible">
+                              <button
+                                type="button"
+                                className="km-btn km-btn-sm"
+                                onClick={() => void handleOrganizeItem(item.id)}
+                                disabled={busyKey === `organize:${item.id}`}
+                              >
+                                <Sparkles size={14} aria-hidden />
+                                {busyKey === `organize:${item.id}` ? "整理中…" : "AI 整理"}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        {draft && (
+                          <div className="draft-panel">
+                            <div className="draft-head">
+                              <span className="draft-title">AI 草案</span>
+                              {draft.is_mock && <span className="km-badge km-badge-peach">MOCK_TEST</span>}
+                              <span className="draft-summary">{draft.summary}</span>
+                            </div>
+                            {draft.suggestions.map((s, idx) => (
+                              <div key={idx} className="draft-row">
+                                <div className="row-main">
+                                  <div className="row-title">{s.title}</div>
+                                  {s.description && <div className="row-meta-text">{s.description}</div>}
+                                  {(s.priority || s.tags.length > 0 || s.uncertainties.length > 0) && (
+                                    <div className="row-meta">
+                                      {s.priority && <span>{priorityLabel(s.priority)}优先级</span>}
+                                      {s.tags.map((t) => (
+                                        <span key={t} className="km-badge">
+                                          #{t}
+                                        </span>
+                                      ))}
+                                      {s.uncertainties.length > 0 && <span className="km-badge km-badge-yellow">待确认 {s.uncertainties.length}</span>}
+                                    </div>
+                                  )}
+                                </div>
+                                <button type="button" className="km-btn km-btn-sm" onClick={() => void handleAcceptSuggestion(item.id, s)}>
+                                  <Check size={14} aria-hidden /> 采纳为 Todo
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* ---------------- TASKS ---------------- */}
+          {tab === "tasks" && (
+            <section aria-label="任务">
+              <div className="page-toolbar">
+                <div className="segmented" role="tablist" aria-label="视图">
+                  <button type="button" role="tab" aria-selected={viewMode === "list"} className={viewMode === "list" ? "active" : ""} onClick={() => setViewMode("list")}>
+                    列表
+                  </button>
+                  <button type="button" role="tab" aria-selected={viewMode === "kanban"} className={viewMode === "kanban" ? "active" : ""} onClick={() => setViewMode("kanban")}>
+                    看板
+                  </button>
+                </div>
+                <div className="toolbar-actions">
+                  <span className="toolbar-label hide-sm">导出</span>
+                  <button type="button" className="km-btn km-btn-ghost km-btn-sm" onClick={() => exportFile("kumepo-tasks.md", exportTasksToMarkdown(tasks), "text/markdown")}>
+                    <Download size={14} aria-hidden /> MD
+                  </button>
+                  <button type="button" className="km-btn km-btn-ghost km-btn-sm" onClick={() => exportFile("kumepo-tasks.csv", exportTasksToCsv(tasks), "text/csv")}>
+                    <Download size={14} aria-hidden /> CSV
+                  </button>
+                  <button type="button" className="km-btn km-btn-ghost km-btn-sm" onClick={() => exportFile("kumepo-tasks.ics", exportTasksToICalendar(tasks), "text/calendar")}>
+                    <Download size={14} aria-hidden /> iCal
+                  </button>
+                </div>
+              </div>
+
+              {viewMode === "kanban" ? (
+                <div className="kanban-grid">
+                  {(["inbox", "open", "in_progress", "done"] as const).map((colStatus) => {
+                    const colTasks = filteredTasks.filter((t) => t.status === colStatus);
+                    return (
+                      <div key={colStatus} className="kanban-col">
+                        <div className="kanban-col-header">
+                          <span>{taskStatusLabel(colStatus)}</span>
+                          <span className="section-count">{colTasks.length}</span>
+                        </div>
+                        {colTasks.length === 0 ? (
+                          <div className="kanban-empty">暂无</div>
                         ) : (
-                          selectedRunEvents.map((ev) => (
-                            <div key={ev.sequence}>
-                              [{ev.sequence}] ({ev.kind}) {ev.text}
-                              {ev.diff_unified && (
-                                <pre style={{ margin: "6px 0" }}>
-                                  {ev.diff_unified.split("\n").map((line, i) => (
-                                    <span
-                                      key={i}
-                                      className={
-                                        line.startsWith("+") && !line.startsWith("+++")
-                                          ? "km-diff-add"
-                                          : line.startsWith("-") && !line.startsWith("---")
-                                            ? "km-diff-del"
-                                            : undefined
-                                      }
-                                    >
-                                      {line}
-                                      {"\n"}
-                                    </span>
-                                  ))}
-                                </pre>
-                              )}
+                          colTasks.map((t) => (
+                            <div key={t.id} className={`kanban-card ${t.status === "done" ? "is-done" : ""}`}>
+                              <div className="kanban-card-title">{t.title}</div>
+                              <div className="row-meta">
+                                {t.priority !== "none" && <span className={`prio-text-${t.priority}`}>{priorityLabel(t.priority)}优先级</span>}
+                                {t.all_day_date && <span>{t.all_day_date}</span>}
+                              </div>
                             </div>
                           ))
                         )}
                       </div>
-                    </div>
-                  )}
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* BUG CENTER TAB */}
-        {tab === "bugs" && (
-          <section>
-            <div className="app-header">
-              <h1 style={{ margin: 0 }}>Bug 中心</h1>
-              <button
-                className="km-btn km-btn-peach"
-                onClick={() => {
-                  setCaptureKind("bug");
-                  setCaptureOpen(true);
-                }}
-              >
-                <Bug size={16} /> 截图报告 Bug
-              </button>
-            </div>
-            {bugs.length === 0 ? (
-              <div className="km-card" style={{ textAlign: "center", padding: 32 }}>
-                <PepoAvatar state="verifying" variant={pepoVariant} size={84} darkMode={darkMode} />
-                <p style={{ color: "var(--km-text-secondary)" }}>暂无 Bug 反馈。可截图上报或在项目内开启公开反馈页 `/f/:slug`。</p>
-              </div>
-            ) : (
-              bugs.map((b) => (
-                <div key={b.id} className="km-card" style={{ marginBottom: 12 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                    <strong>{b.title}</strong>
-                    <span className="km-badge km-badge-peach">{b.status}</span>
-                  </div>
-                  <p style={{ color: "var(--km-text-secondary)", whiteSpace: "pre-wrap" }}>{b.description}</p>
-                  {conn.mode === "self_hosted" && (
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-                      <button className="km-btn km-btn-lavender" style={{ minHeight: 36, padding: "4px 12px" }} onClick={() => void handleAnalyzeBug(b.id)}>
-                        多模态 AI 分析
-                      </button>
-                      {b.analysis_json && (
-                        <button className="km-btn km-btn-green" style={{ minHeight: 36, padding: "4px 12px" }} onClick={() => void handleAcceptBugDrafts(b.id)}>
-                          采纳验证优先 Todo 链
-                        </button>
+              ) : (
+                <>
+                  <div className="list-group">{quickAddForm}</div>
+                  {cloudLoading && tasks.length === 0 ? (
+                    <div className="list-group">
+                      <SkeletonRows rows={5} label="正在加载任务…" />
+                    </div>
+                  ) : filteredTasks.length === 0 ? (
+                    <div className="list-group">
+                      <EmptyState
+                        title={taskSearch ? "没有匹配的任务" : "还没有任务"}
+                        description={taskSearch ? `没有标题或描述包含「${taskSearch}」的任务。` : "在上方输入任务标题并回车即可创建。"}
+                        pepoVariant={pepoVariant}
+                        showPepo={showPepoDecor}
+                        darkMode={darkMode}
+                        icon={<ListTodo size={20} />}
+                        action={
+                          taskSearch ? (
+                            <button type="button" className="km-btn km-btn-sm" onClick={() => setTaskSearch("")}>
+                              清除搜索
+                            </button>
+                          ) : (
+                            <button type="button" className="km-btn km-btn-primary km-btn-sm" onClick={() => quickAddRef.current?.focus()}>
+                              <Plus size={14} aria-hidden /> 添加任务
+                            </button>
+                          )
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <SectionHeader title="未完成" count={filteredTasks.filter((t) => t.status !== "done").length} />
+                      {filteredTasks.some((t) => t.status !== "done") ? (
+                        renderTaskGroup(filteredTasks.filter((t) => t.status !== "done"), { showStatus: true })
+                      ) : (
+                        <div className="list-group">
+                          <div className="row row-empty muted">全部完成。</div>
+                        </div>
                       )}
-                      <button className="km-btn" style={{ minHeight: 36, padding: "4px 12px" }} onClick={() => void handleCheckBugDuplicates(b.id)}>
-                        检查重复候选
-                      </button>
-                    </div>
+                      {filteredTasks.some((t) => t.status === "done") && (
+                        <>
+                          <SectionHeader title="已完成" count={filteredTasks.filter((t) => t.status === "done").length} />
+                          {renderTaskGroup(filteredTasks.filter((t) => t.status === "done"))}
+                        </>
+                      )}
+                    </>
                   )}
-                  {bugDuplicates[b.id] && bugDuplicates[b.id]!.length > 0 && (
-                    <div style={{ marginTop: 8, fontSize: "0.82rem", color: "var(--km-text-secondary)" }}>
-                      疑似重复：{bugDuplicates[b.id]!.map((d) => `${d.title} (${Math.round(d.similarity_score * 100)}%)`).join(" / ")}
-                    </div>
+                </>
+              )}
+            </section>
+          )}
+
+          {/* ---------------- PROJECTS ---------------- */}
+          {tab === "projects" && (
+            <section aria-label="项目">
+              <div className="page-toolbar">
+                <span className="toolbar-text muted">{projects.length} 个项目</span>
+                <div className="toolbar-actions">
+                  <button type="button" className="km-btn km-btn-primary km-btn-sm" onClick={() => projectInputRef.current?.focus()}>
+                    <Plus size={14} aria-hidden /> 创建项目
+                  </button>
+                </div>
+              </div>
+
+              <div className="list-group">
+                <form className="row quick-add" onSubmit={handleCreateProject} aria-label="创建项目">
+                  <span className="quick-add-icon" aria-hidden>
+                    <Plus size={16} />
+                  </span>
+                  <input
+                    ref={projectInputRef}
+                    className="inline-input"
+                    placeholder="新项目名称，回车创建"
+                    value={newProjectName}
+                    onChange={(e) => setNewProjectName(e.target.value)}
+                    aria-label="新项目名称"
+                  />
+                  <div className="quick-add-controls">
+                    <button type="submit" className="km-btn km-btn-primary km-btn-sm" disabled={!newProjectName.trim()}>
+                      创建
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              {cloudLoading && projects.length === 0 ? (
+                <div className="list-group">
+                  <SkeletonRows rows={3} label="正在加载项目…" />
+                </div>
+              ) : projects.length === 0 ? (
+                <div className="list-group">
+                  <EmptyState
+                    title="还没有项目"
+                    description="项目用于归组任务、绑定代码仓库，并可开启公开 Bug 反馈页。"
+                    pepoVariant={pepoVariant}
+                    showPepo={showPepoDecor}
+                    darkMode={darkMode}
+                    icon={<FolderKanban size={20} />}
+                    action={
+                      <button type="button" className="km-btn km-btn-primary km-btn-sm" onClick={() => projectInputRef.current?.focus()}>
+                        <Plus size={14} aria-hidden /> 创建项目
+                      </button>
+                    }
+                  />
+                </div>
+              ) : (
+                <div className={`list-group ${compactMode ? "is-compact" : ""}`}>
+                  {projects.map((p) => {
+                    const openCount = tasks.filter((t) => t.project_id === p.id && t.status !== "done" && !t.deleted_at).length;
+                    return (
+                      <div key={p.id} className="row row-block">
+                        <div className="row-line">
+                          <span className="project-dot" aria-hidden />
+                          <div className="row-main">
+                            <div className="row-title">{p.name}</div>
+                            <div className="row-meta">
+                              <span>{p.description || "无描述"}</span>
+                              <span>{openCount} 项未完成</span>
+                              {p.repo_ref && <code className="code-inline">{p.repo_ref}</code>}
+                              <code className="code-inline">{p.id}</code>
+                            </div>
+                          </div>
+                          {conn.mode === "self_hosted" && (
+                            <div className="row-actions">
+                              <button type="button" className="km-btn km-btn-sm" onClick={() => void handleCreateFeedbackLink(p.id)}>
+                                生成公开反馈页
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        {feedbackLinks[p.id] && (
+                          <div className="inline-output">
+                            <span className="muted">公开反馈地址</span>
+                            <code className="code-inline">{feedbackLinks[p.id]}</code>
+                            <button type="button" className="icon-btn icon-btn-sm" onClick={() => void copyText(feedbackLinks[p.id]!)} aria-label="复制反馈地址">
+                              <Copy size={13} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* ---------------- AGENT HUB ---------------- */}
+          {tab === "agents" && (
+            <section aria-label="Agent Hub">
+              <div className="page-toolbar">
+                <div className="toolbar-text">
+                  <StatusBadge tone={onlineDeviceCount > 0 ? "green" : "neutral"} dot>
+                    {onlineDeviceCount} / {devices.length} Runner 在线
+                  </StatusBadge>
+                  {pendingApprovals.length > 0 && (
+                    <StatusBadge tone="yellow" dot>
+                      {pendingApprovals.length} 个待审批
+                    </StatusBadge>
                   )}
                 </div>
-              ))
-            )}
-          </section>
-        )}
+                <div className="toolbar-actions">
+                  <button type="button" className="km-btn km-btn-ghost km-btn-sm" onClick={() => setHighDensityLogs((v) => !v)} aria-pressed={highDensityLogs}>
+                    <Terminal size={14} aria-hidden /> {highDensityLogs ? "标准日志" : "高密度日志"}
+                  </button>
+                  <button type="button" className="km-btn km-btn-sm" onClick={() => void handleGeneratePairing()}>
+                    生成 Runner 配对码
+                  </button>
+                </div>
+              </div>
 
-        {/* WORKSPACE TAB */}
-        {tab === "workspace" && (
-          <section>
-            <h1 style={{ marginTop: 0 }}>工作空间与实例连接</h1>
-            <div className="grid-2">
-              <div className="km-card">
-                <h3 style={{ marginTop: 0 }}>连接自托管 Cloudflare Relay</h3>
-                <p style={{ fontSize: "0.86rem", color: "var(--km-text-secondary)" }}>
-                  每个实例 URL 拥有独立认证域与缓存隔离。支持本地模式或自己的 Cloudflare 免费套餐部署。
-                </p>
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <input className="km-input" placeholder="Backend URL (e.g. https://kumepo.xxx.workers.dev)" value={setupUrl} onChange={(e) => setSetupUrl(e.target.value)} />
-                  <input className="km-input" placeholder="首次部署一次性 Bootstrap Token" type="password" value={bootstrapToken} onChange={(e) => setBootstrapToken(e.target.value)} />
-                  <input className="km-input" placeholder="Owner 显示名" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button className="km-btn km-btn-primary" onClick={() => void handleBootstrapClaim()}>
-                      初始化 Owner 并连接
+              {conn.mode !== "self_hosted" && (
+                <div className="banner banner-info" role="note">
+                  <Cpu size={16} aria-hidden />
+                  <div className="banner-body">
+                    <strong>需要连接自托管 Relay</strong>
+                    <span className="banner-text">当前为本地模式。配对 Runner、派发 Agent 与审批需要先连接你自己的 Kumepo Relay。</span>
+                  </div>
+                  <div className="banner-actions">
+                    <button type="button" className="km-btn km-btn-sm" onClick={() => goTo("workspace")}>
+                      去连接
                     </button>
-                    <button
-                      className="km-btn"
-                      onClick={() => {
-                        const local: InstanceConnection = {
-                          mode: "local",
-                          backendUrl: "local://offline",
-                          accessToken: null,
-                          refreshToken: null,
-                          workspaceId: "local_ws",
-                          userName: "Local User",
-                        };
-                        setConn(local);
-                        saveConnection(local);
-                        showNotice("info", "Switched to 100% Local Offline Mode");
-                      }}
-                    >
-                      切回纯本地模式
+                  </div>
+                </div>
+              )}
+
+              {pairingOutput && (
+                <div className="km-card panel">
+                  <div className="panel-header">
+                    <h3 className="panel-title">在你的电脑终端运行以配对 Runner</h3>
+                    <span className="muted small">单次有效 · 5 分钟过期</span>
+                  </div>
+                  <div className="terminal-with-copy">
+                    <pre className="km-terminal">{pairingOutput}</pre>
+                    <button type="button" className="km-btn km-btn-sm" onClick={() => void copyText(pairingOutput.split("  (expires")[0] ?? pairingOutput, "配对命令已复制")}>
+                      <Copy size={13} aria-hidden /> 复制
                     </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Pending approvals */}
+              {pendingApprovals.length > 0 && (
+                <>
+                  <SectionHeader title="待审批的工具调用" count={pendingApprovals.length} tone="danger" />
+                  <div className="list-group approvals-group">
+                    {pendingApprovals.map((a) => (
+                      <div key={a.id} className="row row-block">
+                        <div className="row-line">
+                          <span className="row-icon is-warn" aria-hidden>
+                            <ShieldAlert size={15} />
+                          </span>
+                          <div className="row-main">
+                            <div className="row-title mono">{a.tool_name}</div>
+                            <div className="row-meta">
+                              <StatusBadge tone={riskTone(a.risk_level)}>风险 {a.risk_level}</StatusBadge>
+                              <span>
+                                Run <code className="code-inline">{a.run_id}</code>
+                              </span>
+                              <span>过期 {formatDateTime(a.expires_at)}</span>
+                            </div>
+                            {a.reason && <div className="row-meta-text">{a.reason}</div>}
+                          </div>
+                        </div>
+                        <pre className="km-terminal approval-cmd">{a.command_or_scope}</pre>
+                        <div className="approval-actions">
+                          <button
+                            type="button"
+                            className="km-btn km-btn-primary km-btn-sm"
+                            disabled={busyKey === `approval:${a.id}`}
+                            onClick={() => void handleDecideApproval(a.id, "approve_once")}
+                          >
+                            <Check size={14} aria-hidden /> 批准本次
+                          </button>
+                          <button
+                            type="button"
+                            className="km-btn km-btn-sm"
+                            disabled={busyKey === `approval:${a.id}`}
+                            onClick={() => void handleDecideApproval(a.id, "approve_session")}
+                          >
+                            本会话内批准
+                          </button>
+                          <button
+                            type="button"
+                            className="km-btn km-btn-danger km-btn-sm"
+                            disabled={busyKey === `approval:${a.id}`}
+                            onClick={() => void handleDecideApproval(a.id, "deny")}
+                          >
+                            <X size={14} aria-hidden /> 拒绝
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              <div className="grid-2 agents-grid">
+                {/* Runners */}
+                <div>
+                  <SectionHeader title="已配对 Runner" count={devices.length} />
+                  <div className="list-group">
+                    {cloudLoading ? (
+                      <SkeletonRows rows={2} label="正在加载设备…" />
+                    ) : devices.length === 0 ? (
+                      <EmptyState
+                        title="暂无配对设备"
+                        description="生成配对码，并在你的电脑上运行 kumepo pair。"
+                        showPepo={false}
+                        icon={<Cpu size={20} />}
+                        action={
+                          <button type="button" className="km-btn km-btn-primary km-btn-sm" onClick={() => void handleGeneratePairing()}>
+                            生成配对码
+                          </button>
+                        }
+                      />
+                    ) : (
+                      devices.map((d) => (
+                        <div key={d.id} className="row row-block">
+                          <div className="row-line">
+                            <span className={`status-dot is-${d.status === "online" ? "ok" : d.status === "revoked" ? "err" : "off"}`} aria-hidden />
+                            <div className="row-main">
+                              <div className="row-title">
+                                {d.name}
+                                {d.shared && <span className="km-badge">共享</span>}
+                              </div>
+                              <div className="row-meta">
+                                <span>{d.platform}</span>
+                                <code className="code-inline">{d.device_fingerprint}</code>
+                                <span>最近在线 {formatRelative(d.last_seen_at)}</span>
+                              </div>
+                              {d.agents.length > 0 && (
+                                <div className="row-meta">
+                                  {d.agents.map((ag) => (
+                                    <span key={ag.adapter_id} className="km-badge" title={ag.models.map((m) => m.display_name).join(", ")}>
+                                      {ag.name}
+                                      {ag.version ? ` ${ag.version}` : ""}
+                                      {ag.is_test_adapter && <span className="test-tag">TEST</span>}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                            <StatusBadge tone={deviceTone(d.status)}>{d.status}</StatusBadge>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                {/* Dispatch */}
+                <div>
+                  <SectionHeader title="派发 Agent 任务" />
+                  <div className="km-card panel">
+                    <div className="form-stack">
+                      <Field label="项目" htmlFor="dispatch-project">
+                        <select id="dispatch-project" className="km-select" value={dispatchProjectId} onChange={(e) => setDispatchProjectId(e.target.value)}>
+                          <option value="">选择已授权项目…</option>
+                          {projects.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field label="Agent" htmlFor="dispatch-adapter">
+                        <select id="dispatch-adapter" className="km-select" value={dispatchAdapterId} onChange={(e) => setDispatchAdapterId(e.target.value)}>
+                          <option value="codex">OpenAI Codex CLI</option>
+                          <option value="claude_code">Claude Code CLI</option>
+                          <option value="opencode">OpenCode (ACP)</option>
+                          <option value="gemini_cli">Gemini CLI (ACP)</option>
+                          <option value="acp_test">Kumepo ACP Test Agent [TEST]</option>
+                        </select>
+                      </Field>
+                      <Field label="指令" htmlFor="dispatch-prompt" hint="Agent 会在你电脑上的隔离 Git Worktree 中执行。">
+                        <textarea
+                          id="dispatch-prompt"
+                          ref={dispatchPromptRef}
+                          className="km-textarea mono-input"
+                          rows={4}
+                          placeholder="例如：修复登录页在折叠屏上按钮遮挡输入框的问题，并补充单元测试"
+                          value={dispatchPrompt}
+                          onChange={(e) => setDispatchPrompt(e.target.value)}
+                        />
+                      </Field>
+                      <div className="form-actions">
+                        <button type="button" className="km-btn km-btn-primary" onClick={() => void handleDispatchRun()} disabled={busyKey === "dispatch"}>
+                          {busyKey === "dispatch" ? "派发中…" : "派发到 Runner"}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div className="km-card">
-                <h3 style={{ marginTop: 0 }}>Cloudflare Free Plan 配额估算 & 协作操作</h3>
-                {conn.mode === "self_hosted" && (
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-                    <button className="km-btn km-btn-lavender" onClick={() => void handleCreateInvite()}>
-                      生成团队邀请码
-                    </button>
-                    <button className="km-btn" onClick={() => void handleExportBackup()}>
-                      <Download size={15} /> 导出完整 JSON 备份
-                    </button>
+              {/* Runs */}
+              <SectionHeader title="执行记录" count={runs.length} />
+              <div className="list-group">
+                {cloudLoading ? (
+                  <SkeletonRows rows={3} label="正在加载执行记录…" />
+                ) : runs.length === 0 ? (
+                  <EmptyState
+                    title="还没有执行记录"
+                    description="派发的任务会在这里显示状态、事件日志与代码 Diff。"
+                    showPepo={false}
+                    icon={<Terminal size={20} />}
+                    action={
+                      <button type="button" className="km-btn km-btn-sm" onClick={() => dispatchPromptRef.current?.focus()}>
+                        派发第一个任务
+                      </button>
+                    }
+                  />
+                ) : (
+                  <div className="table-wrap">
+                    <table className={`data-table ${highDensityLogs ? "is-dense" : ""}`}>
+                      <thead>
+                        <tr>
+                          <th scope="col">状态</th>
+                          <th scope="col">Agent</th>
+                          <th scope="col">指令</th>
+                          <th scope="col" className="hide-sm">项目</th>
+                          <th scope="col" className="hide-sm">创建时间</th>
+                          <th scope="col" className="col-actions">
+                            <span className="sr-only">操作</span>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {runs.map((r) => {
+                          const open = selectedRunId === r.id;
+                          const diffs = open ? selectedRunEvents.filter((ev) => ev.diff_unified) : [];
+                          return (
+                            <React.Fragment key={r.id}>
+                              <tr className={open ? "is-open" : undefined}>
+                                <td>
+                                  <StatusBadge tone={runStatusTone(r.status)} dot>
+                                    {r.status}
+                                  </StatusBadge>
+                                </td>
+                                <td className="mono nowrap">
+                                  {r.adapter_id}
+                                  {r.adapter_id === "acp_test" && <span className="test-tag">TEST</span>}
+                                  {r.model_id && <div className="muted small">{r.model_id}</div>}
+                                </td>
+                                <td className="cell-prompt">
+                                  <div className="clamp-2">{r.prompt}</div>
+                                  {r.diff_summary && <div className="muted small mono">{r.diff_summary}</div>}
+                                </td>
+                                <td className="hide-sm">{projectNameById.get(r.project_id) ?? <code className="code-inline">{r.project_id}</code>}</td>
+                                <td className="hide-sm nowrap muted">{formatDateTime(r.created_at)}</td>
+                                <td className="col-actions">
+                                  <button type="button" className="km-btn km-btn-ghost km-btn-sm" onClick={() => void handleLoadRunEvents(r.id)} aria-expanded={open}>
+                                    {open ? "收起" : "日志 & Diff"}
+                                  </button>
+                                </td>
+                              </tr>
+                              {open && (
+                                <tr className="run-detail-row">
+                                  <td colSpan={6}>
+                                    {runEventsLoading ? (
+                                      <div className="muted small">正在加载事件日志…</div>
+                                    ) : runEventsError ? (
+                                      <div className="inline-error">
+                                        <span>{runEventsError}</span>
+                                        <button
+                                          type="button"
+                                          className="km-btn km-btn-sm"
+                                          onClick={() => {
+                                            setSelectedRunId(null);
+                                            void handleLoadRunEvents(r.id);
+                                          }}
+                                        >
+                                          重试
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <>
+                                        <div className={`km-terminal run-log ${highDensityLogs ? "is-dense" : ""}`} role="log" aria-label="Agent 事件日志">
+                                          {selectedRunEvents.length === 0 ? (
+                                            <div className="log-empty">暂无事件日志</div>
+                                          ) : (
+                                            selectedRunEvents.map((ev) => (
+                                              <div key={ev.sequence} className="log-line">
+                                                <span className="log-seq">{ev.sequence}</span>
+                                                <span className={`log-kind kind-${ev.kind.replace(/[^a-z_]/gi, "")}`}>{ev.kind}</span>
+                                                <span className="log-text">{ev.text ?? (ev.diff_unified ? "（代码 Diff，见下方）" : "")}</span>
+                                              </div>
+                                            ))
+                                          )}
+                                        </div>
+                                        {diffs.map((ev) => (
+                                          <div key={`diff-${ev.sequence}`} className="diff-view">
+                                            <div className="diff-view-header">
+                                              <span className="mono">Diff · 事件 #{ev.sequence}</span>
+                                            </div>
+                                            <pre className="diff-view-body">
+                                              {ev.diff_unified!.split("\n").map((line, i) => (
+                                                <span
+                                                  key={i}
+                                                  className={
+                                                    line.startsWith("+") && !line.startsWith("+++")
+                                                      ? "km-diff-add"
+                                                      : line.startsWith("-") && !line.startsWith("---")
+                                                        ? "km-diff-del"
+                                                        : line.startsWith("@@")
+                                                          ? "diff-hunk"
+                                                          : "diff-ctx"
+                                                  }
+                                                >
+                                                  {line}
+                                                  {"\n"}
+                                                </span>
+                                              ))}
+                                            </pre>
+                                          </div>
+                                        ))}
+                                      </>
+                                    )}
+                                  </td>
+                                </tr>
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 )}
-                {inviteOutput && (
-                  <div className="km-card km-card-compact" style={{ background: "var(--km-accent-yellow)", marginBottom: 10, fontSize: "0.84rem" }}>
-                    <code>{inviteOutput}</code>
-                  </div>
-                )}
-                <pre className="km-terminal">{JSON.stringify(usageSummary ?? { mode: conn.mode, free_tier: "Workers 100k/day, D1 5M reads / 100k writes" }, null, 2)}</pre>
               </div>
-            </div>
-          </section>
-        )}
+            </section>
+          )}
 
-        {/* SETTINGS TAB */}
-        {tab === "settings" && (
-          <section>
-            <h1 style={{ marginTop: 0 }}>设置 Settings</h1>
-            <div className="grid-2">
-              <form className="km-card" onSubmit={handleCreateProvider}>
-                <h3 style={{ marginTop: 0 }}>配置自定义 AI Provider</h3>
-                <p style={{ fontSize: "0.84rem", color: "var(--km-text-secondary)" }}>
-                  Cloud Gateway 模式下 API Key 在 D1 中以 AES-256-GCM 密文保存，并在你的 Worker 中解密转发（非零知识 E2EE）。
-                </p>
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <input className="km-input" placeholder="显示名称 (e.g. OpenAI / Anthropic / DeepSeek)" value={provName} onChange={(e) => setProvName(e.target.value)} />
-                  <select className="km-select" value={provLocation} onChange={(e) => setProvLocation(e.target.value as "cloud_gateway" | "device_only" | "runner_only")}>
-                    <option value="cloud_gateway">Cloud Gateway（Cloudflare 加密转发）</option>
-                    <option value="device_only">Device Only（仅本机密钥库）</option>
-                    <option value="runner_only">Runner Only（仅本地电脑/Ollama）</option>
-                  </select>
-                  <select className="km-select" value={provProtocol} onChange={(e) => setProvProtocol(e.target.value)}>
-                    <option value="openai_chat">OpenAI Chat Completions</option>
-                    <option value="openai_responses">OpenAI Responses</option>
-                    <option value="anthropic_messages">Anthropic Messages</option>
-                    <option value="gemini_generate">Google Gemini</option>
-                    <option value="openai_compatible">OpenAI-Compatible 中转</option>
-                    <option value="mock_test">Mock Test Provider [TEST ONLY]</option>
-                  </select>
-                  <input className="km-input" placeholder="Base URL (HTTPS)" value={provBaseUrl} onChange={(e) => setProvBaseUrl(e.target.value)} />
-                  <input className="km-input" placeholder="默认 Model ID" value={provModel} onChange={(e) => setProvModel(e.target.value)} />
-                  <input className="km-input" type="password" placeholder="API Key（保存后仅显示掩码，绝不回传明文）" value={provApiKey} onChange={(e) => setProvApiKey(e.target.value)} />
-                  <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <input type="checkbox" checked={provVision} onChange={(e) => setProvVision(e.target.checked)} />
-                    支持图片视觉分析 (Vision)
-                  </label>
-                  <button type="submit" className="km-btn km-btn-primary">保存 Provider</button>
+          {/* ---------------- BUG CENTER ---------------- */}
+          {tab === "bugs" && (
+            <section aria-label="Bug 中心">
+              <div className="page-toolbar">
+                <span className="toolbar-text muted">{bugs.length} 条反馈</span>
+                <div className="toolbar-actions">
+                  <button type="button" className="km-btn km-btn-primary km-btn-sm" onClick={() => openCapture("bug")}>
+                    <Bug size={14} aria-hidden /> 截图报告 Bug
+                  </button>
                 </div>
+              </div>
+              {cloudLoading && bugs.length === 0 ? (
+                <div className="list-group">
+                  <SkeletonRows rows={3} label="正在加载 Bug…" />
+                </div>
+              ) : bugs.length === 0 ? (
+                <div className="list-group">
+                  <EmptyState
+                    title="暂无 Bug 反馈"
+                    description={
+                      <>
+                        可截图上报，或在项目中开启公开反馈页 <code className="code-inline">/f/:slug</code>。
+                      </>
+                    }
+                    pepoState="verifying"
+                    pepoVariant={pepoVariant}
+                    showPepo={showPepoDecor}
+                    darkMode={darkMode}
+                    icon={<Bug size={20} />}
+                    action={
+                      <button type="button" className="km-btn km-btn-primary km-btn-sm" onClick={() => openCapture("bug")}>
+                        <Bug size={14} aria-hidden /> 报告 Bug
+                      </button>
+                    }
+                  />
+                </div>
+              ) : (
+                <div className={`list-group ${compactMode ? "is-compact" : ""}`}>
+                  {bugs.map((b) => {
+                    const dups = bugDuplicates[b.id];
+                    return (
+                      <div key={b.id} className="row row-block">
+                        <div className="row-line">
+                          <span className="row-icon" aria-hidden>
+                            <Bug size={15} />
+                          </span>
+                          <div className="row-main">
+                            <div className="row-title">{b.title}</div>
+                            {b.description && <div className="row-meta-text clamp-2 pre-wrap">{b.description}</div>}
+                            <div className="row-meta">
+                              <StatusBadge tone={bugStatusTone(b.status)}>{b.status}</StatusBadge>
+                              <span>{formatDateTime(b.created_at)}</span>
+                              {b.analysis_json && <span className="km-badge km-badge-brand">已分析</span>}
+                            </div>
+                          </div>
+                        </div>
+                        {conn.mode === "self_hosted" && (
+                          <div className="row-toolbar">
+                            <button type="button" className="km-btn km-btn-sm" onClick={() => void handleAnalyzeBug(b.id)} disabled={busyKey === `analyze:${b.id}`}>
+                              <Sparkles size={14} aria-hidden /> {busyKey === `analyze:${b.id}` ? "分析中…" : "多模态 AI 分析"}
+                            </button>
+                            {b.analysis_json && (
+                              <button type="button" className="km-btn km-btn-primary km-btn-sm" onClick={() => void handleAcceptBugDrafts(b.id)}>
+                                <Check size={14} aria-hidden /> 采纳验证优先 Todo 链
+                              </button>
+                            )}
+                            <button type="button" className="km-btn km-btn-ghost km-btn-sm" onClick={() => void handleCheckBugDuplicates(b.id)}>
+                              检查重复
+                            </button>
+                          </div>
+                        )}
+                        {dups && (
+                          <div className="inline-output">
+                            {dups.length === 0 ? (
+                              <span className="muted">未发现疑似重复。</span>
+                            ) : (
+                              <>
+                                <span className="muted">疑似重复</span>
+                                {dups.map((d) => (
+                                  <span key={d.bug_id} className="km-badge">
+                                    {d.title} · {Math.round(d.similarity_score * 100)}%
+                                  </span>
+                                ))}
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
 
-                {providers.length > 0 && (
-                  <div style={{ marginTop: 14 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                      <strong>已配置 Providers ({providers.length})</strong>
-                      <button
-                        type="button"
-                        className="km-btn"
-                        style={{ minHeight: 34, padding: "4px 10px" }}
-                        onClick={async () => {
-                          if (!conn.workspaceId) return;
-                          try {
-                            const r = await apiRequest<{ rotated: number; target_version: string }>(
-                              conn,
-                              `/api/v1/workspaces/${conn.workspaceId}/providers/rotate-keys`,
-                              { method: "POST" },
-                            );
-                            showNotice("ok", `密钥轮换完成：已重加密 ${r.rotated} 条凭证至 ${r.target_version}`);
-                          } catch (err) {
-                            showNotice("error", err instanceof Error ? err.message : "密钥轮换失败");
-                          }
-                        }}
-                      >
-                        轮换加密主密钥
+          {/* ---------------- WORKSPACE ---------------- */}
+          {tab === "workspace" && (
+            <section aria-label="工作空间">
+              <div className="grid-2">
+                <div className="km-card panel">
+                  <div className="panel-header">
+                    <h3 className="panel-title">实例连接</h3>
+                    <StatusBadge tone={conn.mode === "local" ? "neutral" : syncState === "error" ? "danger" : wsStatus === "connected" ? "green" : "yellow"} dot>
+                      {conn.mode === "local" ? "本地模式" : syncState === "error" ? "同步失败" : connectionLabel}
+                    </StatusBadge>
+                  </div>
+                  <dl className="kv-list">
+                    <div>
+                      <dt>模式</dt>
+                      <dd>{conn.mode === "local" ? "本地（离线，仅此浏览器）" : "自托管 Cloudflare Relay"}</dd>
+                    </div>
+                    <div>
+                      <dt>Backend</dt>
+                      <dd className="mono">{conn.backendUrl}</dd>
+                    </div>
+                    <div>
+                      <dt>用户</dt>
+                      <dd>{conn.userName}</dd>
+                    </div>
+                    <div>
+                      <dt>Workspace</dt>
+                      <dd className="mono">{conn.workspaceId ?? "—"}</dd>
+                    </div>
+                  </dl>
+
+                  <div className="panel-divider" />
+                  <h4 className="panel-subtitle">连接自托管 Relay</h4>
+                  <p className="panel-text">支持本地模式，或部署到你自己的 Cloudflare 免费套餐。</p>
+                  <div className="form-stack">
+                    <Field label="Backend URL" htmlFor="setup-url">
+                      <input id="setup-url" className="km-input" placeholder="https://kumepo.xxx.workers.dev" value={setupUrl} onChange={(e) => setSetupUrl(e.target.value)} />
+                    </Field>
+                    <Field label="Bootstrap Token" htmlFor="setup-token" hint="首次部署时生成的一次性令牌，使用后即失效。">
+                      <input id="setup-token" className="km-input" type="password" autoComplete="off" value={bootstrapToken} onChange={(e) => setBootstrapToken(e.target.value)} />
+                    </Field>
+                    <Field label="Owner 显示名" htmlFor="setup-owner">
+                      <input id="setup-owner" className="km-input" placeholder="Owner" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
+                    </Field>
+                    <div className="form-actions">
+                      <button type="button" className="km-btn km-btn-primary" onClick={() => void handleBootstrapClaim()}>
+                        初始化 Owner 并连接
+                      </button>
+                      <button type="button" className="km-btn km-btn-ghost" onClick={handleSwitchToLocal}>
+                        切回纯本地模式
                       </button>
                     </div>
-                    {providers.map((p) => (
-                      <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: "0.85rem", padding: "6px 0", borderBottom: "1px solid var(--km-border-default)" }}>
-                        <div>
+                  </div>
+                </div>
+
+                <div className="km-card panel">
+                  <div className="panel-header">
+                    <h3 className="panel-title">团队协作与配额</h3>
+                  </div>
+                  {conn.mode === "self_hosted" ? (
+                    <div className="form-actions">
+                      <button type="button" className="km-btn" onClick={() => void handleCreateInvite()}>
+                        <Users size={14} aria-hidden /> 生成团队邀请码
+                      </button>
+                      <button type="button" className="km-btn km-btn-ghost" onClick={() => void handleExportBackup()}>
+                        <Download size={14} aria-hidden /> 导出 JSON 备份
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="panel-text">连接自托管 Relay 后可邀请成员、导出完整备份。</p>
+                  )}
+                  {inviteOutput && (
+                    <div className="inline-output is-block">
+                      <span className="muted small">邀请码（Developer，最多 5 次，72h 有效）</span>
+                      <div className="terminal-with-copy">
+                        <code className="code-inline code-wrap">{inviteOutput}</code>
+                        <button type="button" className="icon-btn icon-btn-sm" onClick={() => void copyText(inviteOutput, "邀请码已复制")} aria-label="复制邀请码">
+                          <Copy size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="panel-divider" />
+                  <h4 className="panel-subtitle">Cloudflare Free Plan 用量</h4>
+                  {usageSummary ? null : (
+                    <p className="panel-text">
+                      {conn.mode === "self_hosted" ? "暂未获取到用量数据，以下为免费套餐参考上限：" : "本地模式不消耗 Cloudflare 配额。免费套餐参考上限："}
+                    </p>
+                  )}
+                  <pre className="km-terminal">
+                    {JSON.stringify(usageSummary ?? { mode: conn.mode, free_tier: "Workers 100k/day, D1 5M reads / 100k writes" }, null, 2)}
+                  </pre>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* ---------------- SETTINGS ---------------- */}
+          {tab === "settings" && (
+            <section aria-label="设置">
+              <div className="grid-2">
+                <div>
+                  <form className="km-card panel" onSubmit={handleCreateProvider}>
+                    <div className="panel-header">
+                      <h3 className="panel-title">AI Provider</h3>
+                    </div>
+                    <p className="panel-text">
+                      Cloud Gateway 模式下 API Key 在 D1 中以 AES-256-GCM 密文保存，并在你的 Worker 中解密转发（非零知识 E2EE）。
+                    </p>
+                    <div className="form-stack">
+                      <Field label="显示名称" htmlFor="prov-name">
+                        <input id="prov-name" className="km-input" placeholder="OpenAI / Anthropic / DeepSeek" value={provName} onChange={(e) => setProvName(e.target.value)} />
+                      </Field>
+                      <div className="field-row">
+                        <Field label="密钥位置" htmlFor="prov-location">
+                          <select id="prov-location" className="km-select" value={provLocation} onChange={(e) => setProvLocation(e.target.value as "cloud_gateway" | "device_only" | "runner_only")}>
+                            <option value="cloud_gateway">Cloud Gateway（加密转发）</option>
+                            <option value="device_only">Device Only（仅本机）</option>
+                            <option value="runner_only">Runner Only（本地电脑 / Ollama）</option>
+                          </select>
+                        </Field>
+                        <Field label="协议" htmlFor="prov-protocol">
+                          <select id="prov-protocol" className="km-select" value={provProtocol} onChange={(e) => setProvProtocol(e.target.value)}>
+                            <option value="openai_chat">OpenAI Chat Completions</option>
+                            <option value="openai_responses">OpenAI Responses</option>
+                            <option value="anthropic_messages">Anthropic Messages</option>
+                            <option value="gemini_generate">Google Gemini</option>
+                            <option value="openai_compatible">OpenAI-Compatible 中转</option>
+                            <option value="mock_test">Mock Test Provider [TEST ONLY]</option>
+                          </select>
+                        </Field>
+                      </div>
+                      <Field label="Base URL" htmlFor="prov-base">
+                        <input id="prov-base" className="km-input mono-input" placeholder="https://" value={provBaseUrl} onChange={(e) => setProvBaseUrl(e.target.value)} />
+                      </Field>
+                      <Field label="默认模型" htmlFor="prov-model">
+                        <input id="prov-model" className="km-input mono-input" value={provModel} onChange={(e) => setProvModel(e.target.value)} />
+                      </Field>
+                      <Field label="API Key" htmlFor="prov-key" hint="保存后仅显示掩码，明文绝不回传。">
+                        <input id="prov-key" className="km-input" type="password" autoComplete="off" value={provApiKey} onChange={(e) => setProvApiKey(e.target.value)} />
+                      </Field>
+                      <label className="check-label">
+                        <input type="checkbox" checked={provVision} onChange={(e) => setProvVision(e.target.checked)} />
+                        支持图片视觉分析（Vision）
+                      </label>
+                      <div className="form-actions">
+                        <button type="submit" className="km-btn km-btn-primary">
+                          保存 Provider
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+
+                  <SectionHeader
+                    title="已配置 Provider"
+                    count={providers.length}
+                    actions={
+                      providers.length > 0 ? (
+                        <button type="button" className="km-btn km-btn-ghost km-btn-sm" onClick={() => void handleRotateKeys()}>
+                          轮换加密主密钥
+                        </button>
+                      ) : undefined
+                    }
+                  />
+                  <div className="list-group">
+                    {providers.length === 0 ? (
+                      <div className="row row-empty muted">
+                        {conn.mode === "self_hosted" ? "还没有 Provider。保存一个后即可使用 AI 整理与 Bug 分析。" : "连接自托管 Relay 后可保存加密 Provider。"}
+                      </div>
+                    ) : (
+                      providers.map((p) => (
+                        <label key={p.id} className="row provider-row">
                           <input
                             type="radio"
                             name="active_provider"
                             checked={(selectedProviderId || providers[0]?.id) === p.id}
                             onChange={() => setSelectedProviderId(p.id)}
-                            style={{ marginRight: 6 }}
+                            aria-label={`使用 ${p.display_name}`}
                           />
-                          {p.display_name} ({p.protocol}) · {p.default_model} · Key: <code>{p.key_hint ?? "none"}</code>
-                        </div>
-                        <button
-                          type="button"
-                          className="km-btn"
-                          style={{ minHeight: 32, padding: "2px 10px", fontSize: "0.78rem" }}
-                          onClick={async () => {
-                            if (!conn.workspaceId) return;
-                            try {
-                              const r = await apiRequest<{ ok: boolean; model_used: string }>(
-                                conn,
-                                `/api/v1/workspaces/${conn.workspaceId}/providers/${p.id}/test`,
-                                { method: "POST" },
-                              );
-                              showNotice("ok", `连通性测试成功：${r.model_used}`);
-                            } catch (err) {
-                              showNotice("error", err instanceof Error ? err.message : "连通性测试失败");
-                            }
-                          }}
-                        >
-                          测试连接
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </form>
-
-              <div className="km-card">
-                <h3 style={{ marginTop: 0 }}>Pepo 小熊装饰与主题（可选）</h3>
-                <div style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 14 }}>
-                  <PepoAvatar state="celebrating" variant={pepoVariant} accessory={pepoAccessory} size={96} darkMode={darkMode} />
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <input type="checkbox" checked={showPepoDecor} onChange={(e) => setShowPepoDecor(e.target.checked)} />
-                      在首页展示 Pepo 助手卡片
-                    </label>
-                    <select className="km-select" value={pepoVariant} onChange={(e) => setPepoVariant(e.target.value as PepoVariant)}>
-                      <option value="cream">奶油小熊 Cream</option>
-                      <option value="lavender">浅雾紫 Lavender</option>
-                      <option value="mint">薄荷绿 Mint</option>
-                      <option value="sky">云朵蓝 Sky</option>
-                      <option value="peach">蜜桃粉 Peach</option>
-                    </select>
-                    <select className="km-select" value={pepoAccessory} onChange={(e) => setPepoAccessory(e.target.value as "none" | "scarf" | "glasses" | "beret")}>
-                      <option value="none">无配饰</option>
-                      <option value="scarf">紫色小围巾</option>
-                      <option value="glasses">圆框眼镜</option>
-                      <option value="beret">画家贝雷帽</option>
-                    </select>
+                          <div className="row-main">
+                            <div className="row-title">
+                              {p.display_name}
+                              {p.protocol === "mock_test" && <span className="test-tag">TEST</span>}
+                              {!p.enabled && <span className="km-badge">已停用</span>}
+                            </div>
+                            <div className="row-meta">
+                              <span className="mono">{p.protocol}</span>
+                              <span className="mono">{p.default_model}</span>
+                              <span>{p.credential_location}</span>
+                              <span>
+                                Key <code className="code-inline">{p.key_hint ?? "none"}</code>
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="km-btn km-btn-ghost km-btn-sm"
+                            disabled={busyKey === `provider:${p.id}`}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              void handleTestProvider(p.id);
+                            }}
+                          >
+                            {busyKey === `provider:${p.id}` ? "测试中…" : "测试连接"}
+                          </button>
+                        </label>
+                      ))
+                    )}
                   </div>
                 </div>
-                <p style={{ fontSize: "0.82rem", color: "var(--km-text-secondary)" }}>
-                  版本 0.1.0 · License: PolyForm-Noncommercial-1.0.0（非商业免费，源码开放）。
-                </p>
-              </div>
-            </div>
-          </section>
-        )}
-      </main>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
-        <button className={`mobile-nav-btn ${tab === "today" ? "active" : ""}`} onClick={() => setTab("today")}>
-          <Sparkles size={20} /> 今天
+                <div>
+                  <div className="km-card panel">
+                    <div className="panel-header">
+                      <h3 className="panel-title">外观</h3>
+                    </div>
+                    <div className="form-stack">
+                      <div className="setting-row">
+                        <div>
+                          <div className="setting-label">主题</div>
+                          <div className="field-hint">浅色 / 深色</div>
+                        </div>
+                        <div className="segmented" role="radiogroup" aria-label="主题">
+                          <button type="button" role="radio" aria-checked={!darkMode} className={!darkMode ? "active" : ""} onClick={() => setDarkMode(false)}>
+                            <Sun size={13} aria-hidden /> 浅色
+                          </button>
+                          <button type="button" role="radio" aria-checked={darkMode} className={darkMode ? "active" : ""} onClick={() => setDarkMode(true)}>
+                            <Moon size={13} aria-hidden /> 深色
+                          </button>
+                        </div>
+                      </div>
+                      <label className="setting-row">
+                        <div>
+                          <div className="setting-label">紧凑列表</div>
+                          <div className="field-hint">减少行高，一屏显示更多任务。</div>
+                        </div>
+                        <input type="checkbox" className="switch" checked={compactMode} onChange={(e) => setCompactMode(e.target.checked)} />
+                      </label>
+                      <label className="setting-row">
+                        <div>
+                          <div className="setting-label">高密度 Agent 日志</div>
+                          <div className="field-hint">更小字号的事件日志与执行表格。</div>
+                        </div>
+                        <input type="checkbox" className="switch" checked={highDensityLogs} onChange={(e) => setHighDensityLogs(e.target.checked)} />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="km-card panel">
+                    <div className="panel-header">
+                      <h3 className="panel-title">Pepo</h3>
+                      <PepoAvatar state="idle" variant={pepoVariant} accessory={pepoAccessory} size={40} darkMode={darkMode} reducedMotion />
+                    </div>
+                    <div className="form-stack">
+                      <label className="setting-row">
+                        <div>
+                          <div className="setting-label">显示 Pepo</div>
+                          <div className="field-hint">在「今天」状态行与空状态中显示小熊插画。</div>
+                        </div>
+                        <input type="checkbox" className="switch" checked={showPepoDecor} onChange={(e) => setShowPepoDecor(e.target.checked)} />
+                      </label>
+                      <div className="field-row">
+                        <Field label="配色" htmlFor="pepo-variant">
+                          <select id="pepo-variant" className="km-select" value={pepoVariant} onChange={(e) => setPepoVariant(e.target.value as PepoVariant)}>
+                            <option value="cream">奶油 Cream</option>
+                            <option value="lavender">浅雾紫 Lavender</option>
+                            <option value="mint">薄荷绿 Mint</option>
+                            <option value="sky">云朵蓝 Sky</option>
+                            <option value="peach">蜜桃粉 Peach</option>
+                            <option value="monochrome">单色 Mono</option>
+                          </select>
+                        </Field>
+                        <Field label="配饰" htmlFor="pepo-accessory">
+                          <select
+                            id="pepo-accessory"
+                            className="km-select"
+                            value={pepoAccessory}
+                            onChange={(e) => setPepoAccessory(e.target.value as "none" | "scarf" | "glasses" | "beret")}
+                          >
+                            <option value="none">无</option>
+                            <option value="scarf">小围巾</option>
+                            <option value="glasses">圆框眼镜</option>
+                            <option value="beret">贝雷帽</option>
+                          </select>
+                        </Field>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="km-card panel">
+                    <div className="panel-header">
+                      <h3 className="panel-title">关于</h3>
+                    </div>
+                    <dl className="kv-list">
+                      <div>
+                        <dt>版本</dt>
+                        <dd className="mono">0.1.0</dd>
+                      </div>
+                      <div>
+                        <dt>License</dt>
+                        <dd>PolyForm-Noncommercial-1.0.0（非商业免费，源码开放）</dd>
+                      </div>
+                    </dl>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
+
+      {/* ============ Mobile Bottom Navigation ============ */}
+      <nav className="mobile-bottom-nav" aria-label="移动端导航">
+        <button type="button" className={`mobile-nav-btn ${tab === "today" ? "active" : ""}`} onClick={() => goTo("today")} aria-current={tab === "today" ? "page" : undefined}>
+          <Sparkles size={20} aria-hidden />
+          <span>今天</span>
         </button>
-        <button className={`mobile-nav-btn ${tab === "inbox" ? "active" : ""}`} onClick={() => setTab("inbox")}>
-          <Inbox size={20} /> 收件箱
+        <button type="button" className={`mobile-nav-btn ${tab === "inbox" ? "active" : ""}`} onClick={() => goTo("inbox")} aria-current={tab === "inbox" ? "page" : undefined}>
+          <Inbox size={20} aria-hidden />
+          <span>收件箱</span>
         </button>
-        <button className="km-btn km-btn-primary" style={{ borderRadius: 999, padding: "8px 16px" }} onClick={() => setCaptureOpen(true)} aria-label="Quick Capture">
-          <Plus size={20} />
+        <button type="button" className="mobile-capture-btn" onClick={() => openCapture()} aria-label="快速记录">
+          <Plus size={22} aria-hidden />
         </button>
-        <button className={`mobile-nav-btn ${tab === "projects" ? "active" : ""}`} onClick={() => setTab("projects")}>
-          <FolderKanban size={20} /> 项目
+        <button type="button" className={`mobile-nav-btn ${tab === "agents" ? "active" : ""}`} onClick={() => goTo("agents")} aria-current={tab === "agents" ? "page" : undefined}>
+          <Cpu size={20} aria-hidden />
+          <span>Agent</span>
+          {pendingApprovals.length > 0 && <span className="mobile-nav-dot" aria-label={`${pendingApprovals.length} 个待审批`} />}
         </button>
-        <button className={`mobile-nav-btn ${tab === "agents" ? "active" : ""}`} onClick={() => setTab("agents")}>
-          <Cpu size={20} /> Agent
+        <button
+          type="button"
+          className={`mobile-nav-btn ${["tasks", "projects", "bugs", "workspace", "settings"].includes(tab) ? "active" : ""}`}
+          onClick={() => setMoreOpen(true)}
+          aria-haspopup="dialog"
+        >
+          <Ellipsis size={20} aria-hidden />
+          <span>更多</span>
         </button>
       </nav>
 
-      {/* Quick Capture / Multimodal Bug Sheet */}
+      {/* ============ Mobile "More" sheet ============ */}
+      {moreOpen && (
+        <div className="modal-backdrop is-sheet" onClick={() => setMoreOpen(false)}>
+          <div className="modal-sheet more-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="全部页面">
+            <div className="modal-header">
+              <h2 className="modal-title">全部页面</h2>
+              <button type="button" className="icon-btn" onClick={() => setMoreOpen(false)} aria-label="关闭">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="list-group">
+              {navGroups.flatMap((g) => g.items).map(({ id, label, icon: Icon, count, alert }) => (
+                <button key={id} type="button" className={`row more-row ${tab === id ? "active" : ""}`} onClick={() => goTo(id)}>
+                  <Icon size={16} />
+                  <span className="row-main">{label}</span>
+                  {count !== undefined && <span className={`nav-count ${alert ? "is-alert" : ""}`}>{count}</span>}
+                </button>
+              ))}
+            </div>
+            <div className="sync-status more-sync">
+              <span className={`status-dot is-${connectionTone}`} aria-hidden />
+              <span className="sync-text">
+                {isOffline ? "离线 · 本地保存" : connectionLabel}
+                {isCloud && <span className="sync-sub">上次同步 {formatRelative(lastSyncedAt)}</span>}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============ Quick Capture / Multimodal Bug Sheet ============ */}
       {captureOpen && (
         <div className="modal-backdrop" onClick={() => setCaptureOpen(false)}>
-          <div className="modal-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Quick Capture">
-            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
-              <PepoAvatar state={isRecording ? "recording" : "organizing"} variant={pepoVariant} size={56} darkMode={darkMode} />
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="capture-title">
+            <div className="modal-header">
               <div>
-                <h2 style={{ margin: 0, fontSize: "1.2rem" }}>快速记录 · 文字 / 语音 / 截图 Bug</h2>
-                <div style={{ fontSize: "0.82rem", color: "var(--km-text-secondary)" }}>
-                  先安全持久化原始记录，离线也不丢；截图自动压缩并移除 EXIF 隐私信息。
-                </div>
+                <h2 id="capture-title" className="modal-title">
+                  快速记录
+                </h2>
+                <p className="modal-subtitle">原始记录会先安全保存，离线也不丢；截图自动压缩并移除 EXIF。</p>
               </div>
+              <button type="button" className="icon-btn" onClick={() => setCaptureOpen(false)} aria-label="关闭">
+                <X size={16} />
+              </button>
             </div>
 
-            <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+            <div className="segmented capture-kinds" role="radiogroup" aria-label="记录类型">
               {(
                 [
                   ["auto", "自动分类"],
-                  ["todo", "待办 Todo"],
-                  ["idea", "灵感 Idea"],
-                  ["bug", "报告 Bug"],
+                  ["todo", "待办"],
+                  ["idea", "灵感"],
+                  ["bug", "Bug"],
                 ] as const
               ).map(([k, lbl]) => (
-                <button
-                  key={k}
-                  className={`km-btn ${captureKind === k ? "km-btn-lavender" : ""}`}
-                  onClick={() => setCaptureKind(k)}
-                >
+                <button key={k} type="button" role="radio" aria-checked={captureKind === k} className={captureKind === k ? "active" : ""} onClick={() => setCaptureKind(k)}>
                   {lbl}
                 </button>
               ))}
@@ -1596,40 +2534,78 @@ export const App: React.FC = () => {
 
             <textarea
               className="km-textarea"
-              rows={4}
-              placeholder="随手写下灵感、待办，或粘贴截图并描述 Bug（例如：折叠屏展开以后按钮挡住输入框…）"
+              rows={5}
+              autoFocus
+              placeholder={
+                captureKind === "bug"
+                  ? "描述 Bug：发生了什么、期望是什么（例如：折叠屏展开后按钮挡住输入框）"
+                  : "随手写下灵感或待办…"
+              }
               value={captureText}
               onChange={(e) => setCaptureText(e.target.value)}
+              onPaste={(e) => {
+                const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith("image/"));
+                if (file) {
+                  e.preventDefault();
+                  void handleCaptureFile(file);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  void handleSaveCapture();
+                }
+              }}
+              aria-label="记录内容"
             />
 
-            <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
-              <label className="km-btn" style={{ cursor: "pointer" }}>
-                <Upload size={16} /> 选择截图（自动去 EXIF）
+            {captureScreenshot ? (
+              <div className="attachment-chip">
+                <ImageIcon size={14} aria-hidden />
+                <span className="attachment-name">{captureScreenshot.filename}</span>
+                <span className="muted small">{Math.round(captureScreenshot.size_bytes / 1024)} KiB · EXIF 已清除</span>
+                <button type="button" className="icon-btn icon-btn-sm" onClick={() => setCaptureScreenshot(null)} aria-label="移除截图">
+                  <X size={13} />
+                </button>
+              </div>
+            ) : (
+              <label
+                className={`dropzone ${captureDragOver ? "is-over" : ""}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setCaptureDragOver(true);
+                }}
+                onDragLeave={() => setCaptureDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setCaptureDragOver(false);
+                  void handleCaptureFile(e.dataTransfer.files?.[0]);
+                }}
+              >
+                <Upload size={16} aria-hidden />
+                <span>
+                  拖入、粘贴或<span className="link-text">选择截图</span>
+                </span>
+                <span className="muted small">PNG / JPEG / WebP，自动压缩并去除 EXIF</span>
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
-                  style={{ display: "none" }}
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) return;
-                    const compressed = await compressImageAndStripExif(f);
-                    setCaptureScreenshot(compressed);
-                  }}
+                  className="sr-only"
+                  onChange={(e) => void handleCaptureFile(e.target.files?.[0])}
                 />
               </label>
+            )}
+
+            <div className="capture-options">
               <button
                 type="button"
-                className={`km-btn ${isRecording ? "km-btn-danger" : "km-btn-peach"}`}
+                className={`km-btn km-btn-sm ${isRecording ? "km-btn-danger" : ""}`}
                 onClick={() => setIsRecording((r) => !r)}
+                aria-pressed={isRecording}
               >
-                <Mic size={16} /> {isRecording ? "停止录音指示" : "语音记录"}
+                <Mic size={14} aria-hidden /> {isRecording ? "停止录音指示" : "语音记录"}
               </button>
-              <select
-                className="km-select"
-                style={{ width: 170 }}
-                value={captureProjectId}
-                onChange={(e) => setCaptureProjectId(e.target.value)}
-              >
+              <select className="km-select capture-project" value={captureProjectId} onChange={(e) => setCaptureProjectId(e.target.value)} aria-label="归属项目">
                 <option value="">个人收件箱（稍后选项目）</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -1639,23 +2615,30 @@ export const App: React.FC = () => {
               </select>
             </div>
 
-            {captureScreenshot && (
-              <div style={{ marginTop: 10, fontSize: "0.84rem" }}>
-                <span className="km-badge km-badge-green">
-                  已压缩截图：{captureScreenshot.filename} ({Math.round(captureScreenshot.size_bytes / 1024)} KiB, EXIF 已清除)
-                </span>
-              </div>
-            )}
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
-              <button className="km-btn" onClick={() => setCaptureOpen(false)}>取消</button>
-              <button className="km-btn km-btn-primary" onClick={() => void handleSaveCapture()}>
-                保存记录
+            <div className="modal-footer">
+              <span className="muted small hide-sm">Ctrl / ⌘ + Enter 保存</span>
+              <button type="button" className="km-btn km-btn-ghost" onClick={() => setCaptureOpen(false)}>
+                取消
+              </button>
+              <button type="button" className="km-btn km-btn-primary" onClick={() => void handleSaveCapture()} disabled={!captureText.trim() && !captureScreenshot}>
+                {captureKind === "bug" ? "保存 Bug" : "保存记录"}
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* ============ Toast ============ */}
+      {notice && (
+        <div className={`toast toast-${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}>
+          <span className={`status-dot is-${notice.kind === "error" ? "err" : notice.kind === "ok" ? "ok" : "warn"}`} aria-hidden />
+          <span className="toast-text">{notice.text}</span>
+          <button type="button" className="icon-btn icon-btn-sm" onClick={() => setNotice(null)} aria-label="关闭提示">
+            <X size={13} />
+          </button>
+        </div>
+      )}
     </div>
   );
 };
+

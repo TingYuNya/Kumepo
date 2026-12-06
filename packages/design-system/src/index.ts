@@ -1,11 +1,16 @@
 /**
- * Kumepo Unified Design System Tokens (v2 — Refined Editorial Macaron & Obsidian)
+ * Kumepo Design System Tokens — v3 "Calm Utility"
  *
- * Follows a strict 60-30-10 color hierarchy:
- * - 60% calm alabaster cream (#FAF7F2) / deep obsidian indigo (#14131B)
- * - 30% pure white (#FFFFFF) / clean twilight card (#1E1D28) with 1px hairline borders
- * - 10% signature Kumepo Periwinkle Violet (#6D4CE8 light / #987EFF dark)
- * - Semantic colors used sparingly as crisp indicators (never muddy browns or full-card floods)
+ * Audience (docs/product-spec.md §1.1): everyday Todo users first, then indie developers
+ * and remote dev teams who dispatch work to Agents on their own machines.
+ * The interface therefore behaves like a mature productivity tool (dense, legible, neutral)
+ * and keeps brand personality to the wordmark, one accent colour and a small Pepo mark
+ * in empty states. See docs/design-system.md for rationale and usage rules.
+ *
+ * - Neutral greys carry 90% of the UI; a single indigo-violet accent marks primary actions
+ *   and selection; semantic colours appear only as state (done / warning / danger / info).
+ * - Hairline separators instead of floating cards; 8–12px radii; no 3D lips or gradients.
+ * - Every text/background pair used for content meets WCAG AA (tests/design-system-and-mascot.test.ts).
  */
 
 export const KUMEPO_BRAND = {
@@ -73,90 +78,91 @@ export interface ColorPalette {
 }
 
 export const LIGHT_PALETTE: ColorPalette = {
-  bgBase: "#FAF7F2",
-  bgSubtle: "#F3EFE8",
+  bgBase: "#F6F6F7",
+  bgSubtle: "#EFEFF1",
   surfaceCard: "#FFFFFF",
   surfaceElevated: "#FFFFFF",
-  surfaceCode: "#14131B",
-  brandPrimary: "#EFEAFF",
-  brandPrimaryDepth: "#D6C9FF",
-  brandStrong: "#6D4CE8",
-  brandStrongDepth: "#5133C4",
+  surfaceCode: "#111114",
+  brandPrimary: "#EEEDFC",
+  brandPrimaryDepth: "#DAD7F7",
+  brandStrong: "#5546D6",
+  brandStrongDepth: "#4436B8",
   brandOnStrong: "#FFFFFF",
-  accentBlue: "#EAF3FC",
-  accentBlueText: "#235B8C",
-  accentBlueDepth: "#C4DFF7",
-  accentGreen: "#E8F6EE",
-  accentGreenText: "#1E6B43",
-  accentGreenDepth: "#BEE5CE",
-  accentPeach: "#FFF0EC",
-  accentPeachText: "#B54128",
-  accentPeachDepth: "#FAD3C8",
-  accentYellow: "#FDF5DF",
-  accentYellowText: "#8A5E0A",
-  accentYellowDepth: "#F5DF9F",
-  dangerSurface: "#FDECEC",
-  dangerStrong: "#D6404D",
-  dangerDepth: "#AB2A35",
-  dangerText: "#A82430",
-  textPrimary: "#1E1B2E",
-  textSecondary: "#615D73",
-  textMuted: "#8F8A9E",
-  borderDefault: "#ECE8DF",
-  borderStrong: "#DDD7CB",
-  diffAddBg: "#E8F7EE",
-  diffAddText: "#1B663E",
-  diffDelBg: "#FCEBEC",
-  diffDelText: "#A82430",
+  accentBlue: "#EAF2FD",
+  accentBlueText: "#1F5FAE",
+  accentBlueDepth: "#C9DDF7",
+  accentGreen: "#E7F5EC",
+  accentGreenText: "#1C7C45",
+  accentGreenDepth: "#BFE3CC",
+  accentPeach: "#FDF0E7",
+  accentPeachText: "#B0501A",
+  accentPeachDepth: "#F5D2BA",
+  accentYellow: "#FBF4DC",
+  accentYellowText: "#8A6200",
+  accentYellowDepth: "#F0DD9E",
+  dangerSurface: "#FCEBEC",
+  dangerStrong: "#D93B48",
+  dangerDepth: "#B42C38",
+  dangerText: "#B3261E",
+  textPrimary: "#18181B",
+  textSecondary: "#52525B",
+  textMuted: "#8B8B94",
+  borderDefault: "#E4E4E7",
+  borderStrong: "#D4D4D8",
+  diffAddBg: "#E6F6EC",
+  diffAddText: "#17663A",
+  diffDelBg: "#FCEBEB",
+  diffDelText: "#B3261E",
 };
 
 export const DARK_PALETTE: ColorPalette = {
-  bgBase: "#14131B",
-  bgSubtle: "#1A1924",
-  surfaceCard: "#1E1D29",
-  surfaceElevated: "#272536",
-  surfaceCode: "#0F0E15",
-  brandPrimary: "#2A2444",
-  brandPrimaryDepth: "#3D3366",
-  brandStrong: "#9B82FF",
-  brandStrongDepth: "#7053E3",
-  brandOnStrong: "#141024",
-  accentBlue: "#1C293B",
-  accentBlueText: "#8BC5FA",
-  accentBlueDepth: "#273A54",
-  accentGreen: "#172E23",
-  accentGreenText: "#6EE0A1",
-  accentGreenDepth: "#214232",
-  accentPeach: "#321E22",
-  accentPeachText: "#FF9985",
-  accentPeachDepth: "#4A2C32",
-  accentYellow: "#302819",
-  accentYellowText: "#F8CE70",
-  accentYellowDepth: "#473B24",
-  dangerSurface: "#361D22",
-  dangerStrong: "#F26D7A",
-  dangerDepth: "#C44552",
-  dangerText: "#FFA8B1",
-  textPrimary: "#F4F2FA",
-  textSecondary: "#A5A0B8",
-  textMuted: "#736E87",
-  borderDefault: "#2B293B",
-  borderStrong: "#3C3952",
-  diffAddBg: "#152B21",
-  diffAddText: "#7CE6AB",
-  diffDelBg: "#331B20",
-  diffDelText: "#FF9CA6",
+  bgBase: "#0E0E10",
+  bgSubtle: "#151518",
+  surfaceCard: "#18181B",
+  surfaceElevated: "#202024",
+  surfaceCode: "#0A0A0C",
+  brandPrimary: "#24223F",
+  brandPrimaryDepth: "#332F5C",
+  brandStrong: "#8F85FF",
+  brandStrongDepth: "#6E62F0",
+  brandOnStrong: "#0E0E10",
+  accentBlue: "#13233A",
+  accentBlueText: "#7DB4F5",
+  accentBlueDepth: "#1D3354",
+  accentGreen: "#102A1B",
+  accentGreenText: "#5FD38D",
+  accentGreenDepth: "#1A3D29",
+  accentPeach: "#2E1D12",
+  accentPeachText: "#F2A36B",
+  accentPeachDepth: "#45291A",
+  accentYellow: "#2B2410",
+  accentYellowText: "#E8C25A",
+  accentYellowDepth: "#40351A",
+  dangerSurface: "#2F1517",
+  dangerStrong: "#F16570",
+  dangerDepth: "#C9434F",
+  dangerText: "#FF9EA6",
+  textPrimary: "#EDEDEF",
+  textSecondary: "#A1A1AA",
+  textMuted: "#6B6B74",
+  borderDefault: "#27272A",
+  borderStrong: "#3A3A3F",
+  diffAddBg: "#0F2A1B",
+  diffAddText: "#6EDC9A",
+  diffDelBg: "#2E1416",
+  diffDelText: "#FF9EA6",
 };
 
+/** Radii (px / dp). Restrained: controls 8–10, grouped surfaces 12, sheets 16. */
 export const KUMEPO_RADII = {
-  card: 22,
-  cardCompact: 16,
-  button: 16,
+  card: 12,
+  cardCompact: 10,
+  button: 10,
   pill: 9999,
-  sheet: 28,
-  input: 16,
-  badge: 10,
-  code: 16,
+  sheet: 16,
+  input: 10,
+  badge: 6,
+  code: 10,
 } as const;
 
 export const KUMEPO_SPACING = {
@@ -171,23 +177,39 @@ export const KUMEPO_SPACING = {
 export const KUMEPO_TOUCH = {
   androidMinDp: 48,
   iosMinPt: 44,
-  webMinPx: 44,
+  webMinPx: 40,
 } as const;
 
+/**
+ * Motion: short, standard-eased transitions. Press feedback is a quick 0.97 scale + tint
+ * (tactile but not cartoonish). All motion collapses under reduce-motion preferences.
+ */
 export const KUMEPO_MOTION = {
-  springSnappy: "cubic-bezier(0.34, 1.56, 0.64, 1)",
-  easeStandard: "cubic-bezier(0.2, 0.8, 0.2, 1)",
-  pressDurationMs: 110,
-  transitionMs: 220,
-  pressOffsetPx: 3,
-  buttonLipPx: 4,
+  springSnappy: "cubic-bezier(0.2, 0.9, 0.3, 1.1)",
+  easeStandard: "cubic-bezier(0.2, 0, 0, 1)",
+  pressDurationMs: 90,
+  transitionMs: 180,
+  pressScale: 0.97,
+  pressOffsetPx: 0,
+  buttonLipPx: 0,
+} as const;
+
+/** Type scale (px / sp). Weights: 400 body, 500 labels, 600 titles. */
+export const KUMEPO_TYPE_SCALE = {
+  caption: 12,
+  meta: 13,
+  body: 15,
+  bodyLarge: 16,
+  title: 17,
+  headline: 22,
+  display: 28,
 } as const;
 
 export const KUMEPO_TYPOGRAPHY = {
   fontSans:
-    '"Inter", "Nunito", "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif',
+    '"Inter", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, "Segoe UI", sans-serif',
   fontDisplay:
-    '"Plus Jakarta Sans", "Nunito", "PingFang SC", ui-rounded, system-ui, sans-serif',
+    '"Inter", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif',
   fontMono:
     '"JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
 } as const;

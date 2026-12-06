@@ -45,3 +45,6 @@ apps/desktop/src-tauri/target/
 Thumbs.db
 .idea/
 *.iml
+
+# Kotlin compiler caches
+.kotlin/
