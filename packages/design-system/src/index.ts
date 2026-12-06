@@ -1,15 +1,13 @@
 /**
- * Kumepo Design System Tokens — v4 "Warm Macaron Stationery"
+ * Kumepo Design System Tokens — v5 "Duolingo-Inspired Warm Macaron"
  *
- * Strictly ZERO purple and ZERO blue anywhere in the palette.
- * Crafted to feel like warm Japanese stationery & artisanal macarons rather than a generic
- * indigo/slate AI SaaS template — calm, tactile, high-contrast, and practical for daily use.
+ * Strictly ZERO purple and ZERO blue anywhere.
+ * Combines Duolingo's crisp, joyful, tactile 3D-lip geometry (2px borders + 4px solid bottom lip,
+ * generous typography and hit targets, clean unit banners & speech bubbles) with a warm macaron
+ * palette: Fresh Matcha Leaf Green, Crisp Milk White, Honey Butter, Peach Apricot, Strawberry Rose,
+ * and Warm Caramel (zero blue/purple).
  *
- * - Light: Almond Cream (#FBF7F2) canvas, Meringue White (#FFFFFF) surfaces, Espresso Ink (#2C2420)
- * - Dark: Dark Roast Cocoa (#171412) canvas, Mocha (#231F1C) surfaces, Warm Cream (#F5EFEA) ink
- * - Primary Accent: Pistachio Matcha (#367452 light / #7CC498 dark)
- * - Semantic Macarons: Peach Apricot, Lemon Butter, Strawberry Rose, Mint Pistachio, Warm Caramel
- * - Every text/background pair satisfies WCAG AA (verified in tests/design-system-and-mascot.test.ts).
+ * Every text/background pair satisfies WCAG AA (tests/design-system-and-mascot.test.ts).
  */
 
 export const KUMEPO_BRAND = {
@@ -49,7 +47,7 @@ export interface ColorPalette {
   brandStrong: string;
   brandStrongDepth: string;
   brandOnStrong: string;
-  /** Semantic info slot — mapped to Warm Caramel / Milk Tea (strictly zero blue). */
+  /** Semantic info slot — Warm Caramel Biscuit (strictly zero blue). */
   accentBlue: string;
   accentBlueText: string;
   accentBlueDepth: string;
@@ -78,105 +76,105 @@ export interface ColorPalette {
 }
 
 export const LIGHT_PALETTE: ColorPalette = {
-  bgBase: "#FBF7F2",
-  bgSubtle: "#F3ECE3",
+  bgBase: "#FCFBF8",
+  bgSubtle: "#F4F0E8",
   surfaceCard: "#FFFFFF",
-  surfaceElevated: "#FFFDFB",
-  surfaceCode: "#1C1714",
-  // Primary Brand: Pistachio Matcha Macaron
-  brandPrimary: "#E5F2E8",
-  brandPrimaryDepth: "#C6E2CD",
-  brandStrong: "#367452",
-  brandStrongDepth: "#295C40",
+  surfaceElevated: "#FFFFFF",
+  surfaceCode: "#1C1815",
+  // Primary Brand: Fresh Duolingo-like Macaron Leaf Green (WCAG AA >= 4.5:1 with white & cream!)
+  brandPrimary: "#E6F7EC",
+  brandPrimaryDepth: "#B7E7C7",
+  brandStrong: "#287E46",
+  brandStrongDepth: "#1E6336",
   brandOnStrong: "#FFFFFF",
-  // Info / Meta: Warm Caramel Milk Tea (zero blue)
-  accentBlue: "#F3EAE0",
-  accentBlueText: "#7C5836",
-  accentBlueDepth: "#DFCEBC",
-  // Success: Fresh Pistachio Mint
-  accentGreen: "#E4F3E7",
-  accentGreenText: "#276B45",
-  accentGreenDepth: "#BEE0C6",
+  // Info / Meta: Warm Caramel Biscuit (zero blue)
+  accentBlue: "#F6EDE3",
+  accentBlueText: "#7C5532",
+  accentBlueDepth: "#DFCAB4",
+  // Success: Bright Pistachio Mint
+  accentGreen: "#E4F7EA",
+  accentGreenText: "#237340",
+  accentGreenDepth: "#B2E2C2",
   // Highlight / Medium: Apricot Peach Macaron
-  accentPeach: "#FCECE4",
-  accentPeachText: "#B45032",
-  accentPeachDepth: "#F4CFC0",
-  // Warning / Idea: Lemon Butter Macaron
-  accentYellow: "#FCF4DA",
-  accentYellowText: "#8A6012",
-  accentYellowDepth: "#EEDB9D",
+  accentPeach: "#FFF0E6",
+  accentPeachText: "#BD4E22",
+  accentPeachDepth: "#F7C7AB",
+  // Warning / Idea: Honey Butter Yellow
+  accentYellow: "#FFF6D6",
+  accentYellowText: "#8C6200",
+  accentYellowDepth: "#F0D372",
   // Danger / High: Strawberry Rose Macaron
-  dangerSurface: "#FCE9EC",
-  dangerStrong: "#C44556",
-  dangerDepth: "#9E3241",
-  dangerText: "#A62E3E",
-  // Espresso & Oat Neutrals
-  textPrimary: "#2C2420",
-  textSecondary: "#665B54",
-  textMuted: "#9A8E86",
-  borderDefault: "#E9E0D6",
-  borderStrong: "#D8CBBF",
-  diffAddBg: "#E6F4E9",
-  diffAddText: "#22613E",
-  diffDelBg: "#FCEAED",
-  diffDelText: "#A62E3E",
+  dangerSurface: "#FFEBEF",
+  dangerStrong: "#D63E4F",
+  dangerDepth: "#AB2B3A",
+  dangerText: "#AD2637",
+  // Crisp Warm Espresso Neutrals
+  textPrimary: "#2B2520",
+  textSecondary: "#645B53",
+  textMuted: "#9A8F85",
+  borderDefault: "#E7E0D6",
+  borderStrong: "#D5CBC0",
+  diffAddBg: "#E6F7EC",
+  diffAddText: "#216C3B",
+  diffDelBg: "#FFEBEF",
+  diffDelText: "#AD2637",
 };
 
 export const DARK_PALETTE: ColorPalette = {
-  bgBase: "#171412",
-  bgSubtle: "#1F1B18",
-  surfaceCard: "#231F1C",
-  surfaceElevated: "#2C2723",
-  surfaceCode: "#12100E",
-  // Primary Brand: Luminous Pistachio Matcha
-  brandPrimary: "#1E3125",
-  brandPrimaryDepth: "#2B4635",
-  brandStrong: "#7CC498",
-  brandStrongDepth: "#5EA87B",
-  brandOnStrong: "#121C16",
+  bgBase: "#161412",
+  bgSubtle: "#1F1C19",
+  surfaceCard: "#24211D",
+  surfaceElevated: "#2D2924",
+  surfaceCode: "#110F0D",
+  // Primary Brand: Luminous Leaf Matcha
+  brandPrimary: "#1B3324",
+  brandPrimaryDepth: "#294D36",
+  brandStrong: "#6AD48A",
+  brandStrongDepth: "#45A863",
+  brandOnStrong: "#101E15",
   // Info / Meta: Toasted Caramel (zero blue)
   accentBlue: "#2E251D",
-  accentBlueText: "#DEB996",
-  accentBlueDepth: "#43362B",
-  // Success: Soft Matcha Mint
-  accentGreen: "#1A3022",
-  accentGreenText: "#7FD09E",
-  accentGreenDepth: "#274733",
-  // Highlight / Medium: Warm Peach Coral
-  accentPeach: "#33211B",
-  accentPeachText: "#F4A488",
-  accentPeachDepth: "#4B3128",
-  // Warning / Idea: Honey Butter
-  accentYellow: "#302817",
-  accentYellowText: "#F2CE74",
-  accentYellowDepth: "#473B22",
-  // Danger / High: Rose Raspberry
-  dangerSurface: "#361C20",
-  dangerStrong: "#EE7A89",
-  dangerDepth: "#C45463",
-  dangerText: "#F8A4AE",
-  // Dark Roast Cocoa Neutrals
-  textPrimary: "#F5EFEA",
-  textSecondary: "#B6AAA0",
-  textMuted: "#84786F",
-  borderDefault: "#342E29",
-  borderStrong: "#473F38",
-  diffAddBg: "#182D20",
-  diffAddText: "#80D4A0",
-  diffDelBg: "#341B1F",
-  diffDelText: "#F8A4AE",
+  accentBlueText: "#E3BE98",
+  accentBlueDepth: "#47392C",
+  // Success: Fresh Mint
+  accentGreen: "#193323",
+  accentGreenText: "#7CE09B",
+  accentGreenDepth: "#295238",
+  // Highlight / Medium: Warm Peach
+  accentPeach: "#362218",
+  accentPeachText: "#FFA97A",
+  accentPeachDepth: "#523324",
+  // Warning / Idea: Honey Gold
+  accentYellow: "#332A14",
+  accentYellowText: "#FFD666",
+  accentYellowDepth: "#4F401D",
+  // Danger / High: Strawberry Rose
+  dangerSurface: "#381B20",
+  dangerStrong: "#F77786",
+  dangerDepth: "#CC4E5E",
+  dangerText: "#FFA3AE",
+  // Warm Cocoa Charcoal Neutrals
+  textPrimary: "#F6F1EB",
+  textSecondary: "#B8AEA4",
+  textMuted: "#877C73",
+  borderDefault: "#38332D",
+  borderStrong: "#4C453D",
+  diffAddBg: "#172E20",
+  diffAddText: "#7CE09B",
+  diffDelBg: "#361A1F",
+  diffDelText: "#FFA3AE",
 };
 
-/** Radii (px / dp). Soft stationery feel: controls 12, grouped surfaces 16, sheets 20. */
+/** Radii (px / dp). Friendly, tactile Duolingo proportions. */
 export const KUMEPO_RADII = {
-  card: 16,
-  cardCompact: 12,
-  button: 12,
+  card: 18,
+  cardCompact: 14,
+  button: 16,
   pill: 9999,
-  sheet: 20,
-  input: 12,
-  badge: 8,
-  code: 12,
+  sheet: 24,
+  input: 14,
+  badge: 10,
+  code: 14,
 } as const;
 
 export const KUMEPO_SPACING = {
@@ -189,36 +187,38 @@ export const KUMEPO_SPACING = {
 } as const;
 
 export const KUMEPO_TOUCH = {
-  androidMinDp: 48,
-  iosMinPt: 44,
-  webMinPx: 40,
+  androidMinDp: 52,
+  iosMinPt: 48,
+  webMinPx: 44,
 } as const;
 
+/** Tactile Duolingo-style press feedback (4px bottom depth lip depressing 3px). */
 export const KUMEPO_MOTION = {
-  springSnappy: "cubic-bezier(0.2, 0.9, 0.3, 1.08)",
-  easeStandard: "cubic-bezier(0.2, 0, 0, 1)",
-  pressDurationMs: 95,
+  springSnappy: "cubic-bezier(0.34, 1.56, 0.64, 1)",
+  easeStandard: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+  pressDurationMs: 100,
   transitionMs: 180,
-  pressScale: 0.97,
-  pressOffsetPx: 0,
-  buttonLipPx: 0,
+  pressScale: 1,
+  pressOffsetPx: 3,
+  buttonLipPx: 4,
 } as const;
 
+/** Generous, readable type scale. */
 export const KUMEPO_TYPE_SCALE = {
-  caption: 12,
-  meta: 13,
-  body: 15,
-  bodyLarge: 16,
-  title: 17,
-  headline: 22,
-  display: 28,
+  caption: 13,
+  meta: 14.5,
+  body: 17,
+  bodyLarge: 18.5,
+  title: 20,
+  headline: 24,
+  display: 30,
 } as const;
 
 export const KUMEPO_TYPOGRAPHY = {
   fontSans:
-    '"Inter", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, "Segoe UI", sans-serif',
+    '"Nunito", "Inter", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Hiragino Sans GB", "Microsoft YaHei UI", ui-rounded, system-ui, -apple-system, sans-serif',
   fontDisplay:
-    '"Inter", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif',
+    '"Nunito", "PingFang SC", "HarmonyOS Sans SC", "MiSans", ui-rounded, system-ui, sans-serif',
   fontMono:
     '"JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
 } as const;

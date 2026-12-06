@@ -266,7 +266,7 @@ fun CaptureScreen(
             IconButton(onClick = { if (isRecording) confirmLeave = true else onClose() }) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回（草稿会保留）", tint = c.inkPrimary)
             }
-            Text("新记录", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary)
+            Text("新记录", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary)
             Spacer(Modifier.weight(1f))
             KumepoButton("保存", onClick = ::save, enabled = canSave, compact = true)
         }
@@ -298,15 +298,15 @@ fun CaptureScreen(
                         "requirement" -> "描述需求背景、目标和验收标准"
                         else -> "写点什么…"
                     },
-                    fontSize = 17.sp,
-                    lineHeight = 25.sp,
+                    fontSize = 18.5.sp,
+                    lineHeight = 27.sp,
                     color = c.inkTertiary,
                 )
             }
             BasicTextField(
                 value = text,
                 onValueChange = { text = it },
-                textStyle = TextStyle(fontSize = 17.sp, lineHeight = 25.sp, color = c.inkPrimary),
+                textStyle = TextStyle(fontSize = 18.5.sp, lineHeight = 27.sp, color = c.inkPrimary),
                 cursorBrush = SolidColor(c.accent),
                 modifier = Modifier.fillMaxSize().focusRequester(focus),
             )
@@ -346,7 +346,7 @@ fun CaptureScreen(
         HorizontalDivider(color = c.hairline)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp),
         ) {
             IconButton(onClick = ::toggleRecording) {
                 Icon(

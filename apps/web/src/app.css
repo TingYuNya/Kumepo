@@ -109,7 +109,7 @@ code, pre, .mono {
 .app-shell {
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: 256px minmax(0, 1fr);
   background: var(--km-bg-base);
 }
 
@@ -226,14 +226,14 @@ code, pre, .mono {
   align-items: center;
   gap: 10px;
   width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
   border: none;
   background: transparent;
   color: var(--km-text-secondary);
   font-family: inherit;
-  font-size: 0.84375rem;
+  font-size: 0.94rem;
   font-weight: 450;
   text-align: left;
   cursor: pointer;
@@ -328,11 +328,11 @@ code, pre, .mono {
   position: sticky;
   top: 0;
   z-index: 20;
-  height: 52px;
+  height: 60px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 24px;
+  gap: 14px;
+  padding: 0 28px;
   background: var(--km-bg-base);
   border-bottom: 1px solid var(--km-border-default);
 }
@@ -341,7 +341,7 @@ code, pre, .mono {
 
 .page-title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.375rem;
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
@@ -360,9 +360,9 @@ code, pre, .mono {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--km-text-secondary);
@@ -375,16 +375,16 @@ code, pre, .mono {
   color: var(--km-text-primary);
 }
 .icon-btn:disabled { opacity: 0.5; cursor: default; }
-.icon-btn-sm { width: 26px; height: 26px; border-radius: 6px; }
+.icon-btn-sm { width: 32px; height: 32px; border-radius: 8px; }
 
 .search-box {
   display: flex;
   align-items: center;
-  gap: 6px;
-  width: 240px;
-  height: 32px;
-  padding: 0 8px 0 10px;
-  border-radius: 8px;
+  gap: 8px;
+  width: 272px;
+  height: 40px;
+  padding: 0 10px 0 12px;
+  border-radius: 10px;
   border: 1px solid var(--km-border-default);
   background: var(--km-surface-card);
   color: var(--km-text-muted);
@@ -505,8 +505,8 @@ code, pre, .mono {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  min-height: 44px;
-  padding: 10px 14px;
+  min-height: 54px;
+  padding: 13px 16px;
   border-top: 1px solid var(--km-border-default);
   background: transparent;
   transition: background-color 100ms ease;

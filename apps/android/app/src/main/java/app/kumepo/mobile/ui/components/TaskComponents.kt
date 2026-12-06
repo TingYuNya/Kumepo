@@ -102,7 +102,7 @@ fun TaskCheckbox(done: Boolean, priority: String, onToggle: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(role = Role.Checkbox, onClick = onToggle)
             .semantics {
@@ -113,12 +113,12 @@ fun TaskCheckbox(done: Boolean, priority: String, onToggle: () -> Unit) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(22.dp)
+                .size(26.dp)
                 .clip(CircleShape)
                 .background(if (!done && priority != "none") ring.copy(alpha = 0.08f) else fill)
-                .border(if (done) 0.dp else 1.6.dp, if (done) Color.Transparent else ring, CircleShape),
+                .border(if (done) 0.dp else 1.8.dp, if (done) Color.Transparent else ring, CircleShape),
         ) {
-            if (done) Icon(Icons.Filled.Check, null, tint = c.onAccent, modifier = Modifier.size(14.dp))
+            if (done) Icon(Icons.Filled.Check, null, tint = c.onAccent, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -146,52 +146,52 @@ fun TaskRow(
         Column(
             Modifier
                 .weight(1f)
-                .padding(top = if (compact) 0.dp else 11.dp),
+                .padding(top = if (compact) 0.dp else 11.dp, bottom = if (compact) 0.dp else 4.dp),
         ) {
             Text(
                 text = task.title,
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
+                fontSize = 17.sp,
+                lineHeight = 24.sp,
                 color = if (done) c.inkTertiary else c.inkPrimary,
                 textDecoration = if (done) TextDecoration.LineThrough else null,
                 maxLines = if (compact) 1 else 3,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!compact && task.description.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = task.description,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
+                    fontSize = 14.5.sp,
+                    lineHeight = 20.sp,
                     color = c.inkTertiary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             val showMeta = !compact && ((showDate && date != null) || priorityLabel(task.priority) != null || task.status == "in_progress")
             if (showMeta && !done) {
-                Spacer(Modifier.height(5.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (showDate && date != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 Icons.Outlined.CalendarToday, null,
                                 tint = if (overdue) c.danger else c.inkTertiary,
-                                modifier = Modifier.size(12.dp),
+                                modifier = Modifier.size(14.dp),
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 if (overdue) "${Dates.relativeLabel(date)} · 已逾期" else Dates.relativeLabel(date),
-                                fontSize = 12.sp,
+                                fontSize = 13.5.sp,
                                 color = if (overdue) c.danger else c.inkTertiary,
                             )
                         }
                     }
                     priorityLabel(task.priority)?.let { p ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Flag, null, tint = priorityColor(task.priority), modifier = Modifier.size(12.dp))
-                            Spacer(Modifier.width(3.dp))
-                            Text("${p}优先级", fontSize = 12.sp, color = c.inkTertiary)
+                            Icon(Icons.Outlined.Flag, null, tint = priorityColor(task.priority), modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("${p}优先级", fontSize = 13.5.sp, color = c.inkTertiary)
                         }
                     }
                     if (task.status == "in_progress") StatusBadge("进行中", Tone.Info)
@@ -210,18 +210,18 @@ fun QuickAddRow(placeholder: String, onAdd: (String) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .padding(start = 15.dp, end = 8.dp),
+            .defaultMinSize(minHeight = 56.dp)
+            .padding(start = 16.dp, end = 10.dp),
     ) {
-        Icon(Icons.Outlined.Add, null, tint = c.accent, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(13.dp))
-        Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
-            if (text.isEmpty()) Text(placeholder, fontSize = 15.sp, color = c.inkTertiary)
+        Icon(Icons.Outlined.Add, null, tint = c.accent, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(14.dp))
+        Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
+            if (text.isEmpty()) Text(placeholder, fontSize = 16.5.sp, color = c.inkTertiary)
             BasicTextField(
                 value = text,
                 onValueChange = { text = it },
                 singleLine = true,
-                textStyle = TextStyle(fontSize = 15.sp, color = c.inkPrimary),
+                textStyle = TextStyle(fontSize = 16.5.sp, color = c.inkPrimary),
                 cursorBrush = SolidColor(c.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
@@ -252,11 +252,11 @@ fun EmptyState(
             .fillMaxWidth()
             .padding(horizontal = 32.dp, vertical = 36.dp),
     ) {
-        PepoMascot(state = state, size = 44.dp)
+        PepoMascot(state = state, size = 54.dp)
         Spacer(Modifier.height(14.dp))
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary)
-        Spacer(Modifier.height(4.dp))
-        Text(message, fontSize = 13.sp, lineHeight = 19.sp, color = c.inkSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary)
+        Spacer(Modifier.height(6.dp))
+        Text(message, fontSize = 14.5.sp, lineHeight = 21.sp, color = c.inkSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(16.dp))
             KumepoButton(actionLabel, onClick = onAction, variant = ButtonVariant.Secondary, compact = true)
@@ -350,21 +350,21 @@ fun TaskEditorBody(
                 BasicTextField(
                     value = st.title,
                     onValueChange = { st.title = it },
-                    textStyle = TextStyle(fontSize = 18.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary),
+                    textStyle = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary),
                     cursorBrush = SolidColor(c.accent),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
-        Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 12.dp, top = 6.dp)) {
-            Icon(Icons.AutoMirrored.Outlined.Notes, null, tint = c.inkTertiary, modifier = Modifier.padding(top = 2.dp).size(18.dp))
+        Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 12.dp, top = 8.dp)) {
+            Icon(Icons.AutoMirrored.Outlined.Notes, null, tint = c.inkTertiary, modifier = Modifier.padding(top = 2.dp).size(20.dp))
             Spacer(Modifier.width(14.dp))
             Box(Modifier.weight(1f)) {
-                if (st.notes.isEmpty()) Text("添加备注", fontSize = 14.sp, color = c.inkTertiary)
+                if (st.notes.isEmpty()) Text("添加备注", fontSize = 15.5.sp, color = c.inkTertiary)
                 BasicTextField(
                     value = st.notes,
                     onValueChange = { st.notes = it },
-                    textStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = c.inkSecondary),
+                    textStyle = TextStyle(fontSize = 15.5.sp, lineHeight = 22.sp, color = c.inkSecondary),
                     cursorBrush = SolidColor(c.accent),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -517,7 +517,7 @@ fun TaskDetailPane(
 fun FieldLabel(text: String) {
     Text(
         text,
-        fontSize = 12.sp,
+        fontSize = 13.5.sp,
         fontWeight = FontWeight.Medium,
         color = LocalKumepoColors.current.inkTertiary,
         modifier = Modifier.padding(bottom = 8.dp),

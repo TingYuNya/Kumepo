@@ -1,7 +1,7 @@
 package app.kumepo.mobile.ui.theme
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -51,10 +51,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Kumepo Design System v4 "Warm Macaron Stationery" for Jetpack Compose.
- * Mirrors packages/design-system/src/index.ts. Strictly ZERO purple and ZERO blue.
- * Warm almond cream / espresso cocoa neutrals, pistachio matcha primary accent, and
- * peach / lemon / strawberry / caramel semantic macaron tints.
+ * Kumepo Design System v5 "Duolingo-Inspired Warm Macaron" for Jetpack Compose.
+ *
+ * Strictly ZERO purple and ZERO blue anywhere.
+ * Combines Duolingo's unmistakable tactile 3D-lip geometry (2dp crisp border + 4dp solid bottom lip
+ * that physically depresses on press, generous typography, unit banner, speech bubble, chunky dock)
+ * with a fresh warm macaron palette (Matcha Leaf Green, Milk White, Honey Yellow, Peach, Strawberry, Caramel).
  */
 @Immutable
 data class KumepoColors(
@@ -66,93 +68,107 @@ data class KumepoColors(
     val surfaceCode: Color,
     val hairline: Color,
     val hairlineStrong: Color,
+    val cardLip: Color,
     val inkPrimary: Color,
     val inkSecondary: Color,
     val inkTertiary: Color,
     val accent: Color,
     val accentPressed: Color,
     val accentSoft: Color,
+    val accentSoftLip: Color,
     val onAccent: Color,
     val success: Color,
     val successSoft: Color,
     val warning: Color,
     val warningSoft: Color,
     val danger: Color,
+    val dangerLip: Color,
     val dangerSoft: Color,
     val info: Color,
     val infoSoft: Color,
+    val honey: Color,
+    val honeySoft: Color,
 ) {
-    // Code surface is warm dark roast ink in both themes; zero blue/purple.
     val codeText: Color get() = Color(0xFFEDE6DF)
-    val codeMuted: Color get() = Color(0xFF9A8E86)
-    val diffAddBg: Color get() = Color(0xFF182D20)
-    val diffAddFg: Color get() = Color(0xFF80D4A0)
-    val diffDelBg: Color get() = Color(0xFF341B1F)
-    val diffDelFg: Color get() = Color(0xFFF8A4AE)
-    val diffHunk: Color get() = Color(0xFFF2CE74)
+    val codeMuted: Color get() = Color(0xFF9A8F85)
+    val diffAddBg: Color get() = Color(0xFF172E20)
+    val diffAddFg: Color get() = Color(0xFF7CE09B)
+    val diffDelBg: Color get() = Color(0xFF361A1F)
+    val diffDelFg: Color get() = Color(0xFFFFA3AE)
+    val diffHunk: Color get() = Color(0xFFFFD666)
 }
 
 val KumepoLightColors = KumepoColors(
     isDark = false,
-    canvas = Color(0xFFFBF7F2),
+    canvas = Color(0xFFFCFBF8),
     surface = Color(0xFFFFFFFF),
-    surfaceMuted = Color(0xFFF3ECE3),
-    surfaceElevated = Color(0xFFFFFDFB),
-    surfaceCode = Color(0xFF1C1714),
-    hairline = Color(0xFFE9E0D6),
-    hairlineStrong = Color(0xFFD8CBBF),
-    inkPrimary = Color(0xFF2C2420),
-    inkSecondary = Color(0xFF665B54),
-    inkTertiary = Color(0xFF9A8E86),
-    accent = Color(0xFF367452),
-    accentPressed = Color(0xFF295C40),
-    accentSoft = Color(0xFFE5F2E8),
+    surfaceMuted = Color(0xFFF4F0E8),
+    surfaceElevated = Color(0xFFFFFFFF),
+    surfaceCode = Color(0xFF1C1815),
+    hairline = Color(0xFFE7E0D6),
+    hairlineStrong = Color(0xFFD5CBC0),
+    cardLip = Color(0xFFDDD5CA),
+    inkPrimary = Color(0xFF2B2520),
+    inkSecondary = Color(0xFF645B53),
+    inkTertiary = Color(0xFF9A8F85),
+    accent = Color(0xFF287E46),
+    accentPressed = Color(0xFF1E6336),
+    accentSoft = Color(0xFFE6F7EC),
+    accentSoftLip = Color(0xFFB7E7C7),
     onAccent = Color(0xFFFFFFFF),
-    success = Color(0xFF276B45),
-    successSoft = Color(0xFFE4F3E7),
-    warning = Color(0xFFB45032),
-    warningSoft = Color(0xFFFCECE4),
-    danger = Color(0xFFC44556),
-    dangerSoft = Color(0xFFFCE9EC),
-    info = Color(0xFF7C5836),
-    infoSoft = Color(0xFFF3EAE0),
+    success = Color(0xFF237340),
+    successSoft = Color(0xFFE4F7EA),
+    warning = Color(0xFFBD4E22),
+    warningSoft = Color(0xFFFFF0E6),
+    danger = Color(0xFFD63E4F),
+    dangerLip = Color(0xFFAB2B3A),
+    dangerSoft = Color(0xFFFFEBEF),
+    info = Color(0xFF7C5532),
+    infoSoft = Color(0xFFF6EDE3),
+    honey = Color(0xFF8C6200),
+    honeySoft = Color(0xFFFFF6D6),
 )
 
 val KumepoDarkColors = KumepoColors(
     isDark = true,
-    canvas = Color(0xFF171412),
-    surface = Color(0xFF231F1C),
-    surfaceMuted = Color(0xFF2C2723),
-    surfaceElevated = Color(0xFF302A25),
-    surfaceCode = Color(0xFF12100E),
-    hairline = Color(0xFF342E29),
-    hairlineStrong = Color(0xFF473F38),
-    inkPrimary = Color(0xFFF5EFEA),
-    inkSecondary = Color(0xFFB6AAA0),
-    inkTertiary = Color(0xFF84786F),
-    accent = Color(0xFF7CC498),
-    accentPressed = Color(0xFF5EA87B),
-    accentSoft = Color(0xFF1E3125),
-    onAccent = Color(0xFF121C16),
-    success = Color(0xFF7FD09E),
-    successSoft = Color(0xFF1A3022),
-    warning = Color(0xFFF4A488),
-    warningSoft = Color(0xFF33211B),
-    danger = Color(0xFFEE7A89),
-    dangerSoft = Color(0xFF361C20),
-    info = Color(0xFFDEB996),
+    canvas = Color(0xFF161412),
+    surface = Color(0xFF24211D),
+    surfaceMuted = Color(0xFF2D2924),
+    surfaceElevated = Color(0xFF332E28),
+    surfaceCode = Color(0xFF110F0D),
+    hairline = Color(0xFF38332D),
+    hairlineStrong = Color(0xFF4C453D),
+    cardLip = Color(0xFF0E0D0B),
+    inkPrimary = Color(0xFFF6F1EB),
+    inkSecondary = Color(0xFFB8AEA4),
+    inkTertiary = Color(0xFF877C73),
+    accent = Color(0xFF6AD48A),
+    accentPressed = Color(0xFF45A863),
+    accentSoft = Color(0xFF1B3324),
+    accentSoftLip = Color(0xFF294D36),
+    onAccent = Color(0xFF101E15),
+    success = Color(0xFF7CE09B),
+    successSoft = Color(0xFF193323),
+    warning = Color(0xFFFFA97A),
+    warningSoft = Color(0xFF362218),
+    danger = Color(0xFFF77786),
+    dangerLip = Color(0xFFCC4E5E),
+    dangerSoft = Color(0xFF381B20),
+    info = Color(0xFFE3BE98),
     infoSoft = Color(0xFF2E251D),
+    honey = Color(0xFFFFD666),
+    honeySoft = Color(0xFF332A14),
 )
 
 val LocalKumepoColors = staticCompositionLocalOf { KumepoLightColors }
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
 object KumepoShapes {
-    val card = RoundedCornerShape(16.dp)
-    val control = RoundedCornerShape(12.dp)
-    val chip = RoundedCornerShape(10.dp)
-    val badge = RoundedCornerShape(8.dp)
-    val sheet = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    val card = RoundedCornerShape(18.dp)
+    val control = RoundedCornerShape(15.dp)
+    val chip = RoundedCornerShape(12.dp)
+    val badge = RoundedCornerShape(9.dp)
+    val sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     val pill = RoundedCornerShape(999.dp)
 }
 
@@ -209,9 +225,9 @@ fun KumepoTheme(
             outline = km.hairlineStrong,
             outlineVariant = km.hairline,
             error = km.danger,
-            inverseSurface = Color(0xFF2C2420),
-            inverseOnSurface = Color(0xFFFBF7F2),
-            inversePrimary = Color(0xFF8ED1A8),
+            inverseSurface = Color(0xFF2B2520),
+            inverseOnSurface = Color(0xFFFCFBF8),
+            inversePrimary = Color(0xFF7CE09B),
         )
     }
     CompositionLocalProvider(
@@ -222,23 +238,12 @@ fun KumepoTheme(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Press feedback: quick 0.97 scale (disabled under reduce motion). Tactile, not cartoonish.
-// ---------------------------------------------------------------------------
-@Composable
-private fun Modifier.pressScale(source: MutableInteractionSource, enabled: Boolean): Modifier {
-    val reduce = LocalReduceMotion.current
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled && !reduce) 0.97f else 1f,
-        animationSpec = tween(90),
-        label = "press",
-    )
-    return this.graphicsLayer { scaleX = scale; scaleY = scale }
-}
-
 enum class ButtonVariant { Primary, Secondary, Ghost, Danger, Tonal }
 
+/**
+ * Duolingo-style tactile 3D button: crisp top face + solid 4dp bottom lip that physically
+ * depresses 3dp on press (collapses smoothly under Reduce Motion).
+ */
 @Composable
 fun KumepoButton(
     text: String,
@@ -250,64 +255,204 @@ fun KumepoButton(
     compact: Boolean = false,
 ) {
     val c = LocalKumepoColors.current
+    val reduce = LocalReduceMotion.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val (bg, fg, border) = when (variant) {
-        ButtonVariant.Primary -> Triple(if (pressed) c.accentPressed else c.accent, c.onAccent, null)
-        ButtonVariant.Danger -> Triple(c.dangerSoft, c.danger, null)
-        ButtonVariant.Tonal -> Triple(c.accentSoft, c.accent, null)
-        ButtonVariant.Secondary -> Triple(if (pressed) c.surfaceMuted else c.surface, c.inkPrimary, c.hairlineStrong)
-        ButtonVariant.Ghost -> Triple(if (pressed) c.surfaceMuted else Color.Transparent, c.inkSecondary, null)
+
+    val lipHeight = when {
+        variant == ButtonVariant.Ghost -> 0.dp
+        compact -> 3.dp
+        else -> 4.dp
     }
-    Row(
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    val pressOffset by animateDpAsState(
+        targetValue = if (pressed && enabled && !reduce && lipHeight > 0.dp) (lipHeight - 1.dp) else 0.dp,
+        animationSpec = spring(stiffness = 800f, dampingRatio = 0.7f),
+        label = "duo_btn",
+    )
+
+    val faceBg: Color
+    val lipBg: Color
+    val fg: Color
+    val borderColor: Color?
+    when (variant) {
+        ButtonVariant.Primary -> {
+            faceBg = c.accent; lipBg = c.accentPressed; fg = c.onAccent; borderColor = null
+        }
+        ButtonVariant.Danger -> {
+            faceBg = c.dangerSoft; lipBg = c.danger.copy(alpha = 0.35f); fg = c.danger; borderColor = c.danger.copy(alpha = 0.3f)
+        }
+        ButtonVariant.Tonal -> {
+            faceBg = c.accentSoft; lipBg = c.accentSoftLip; fg = c.accent; borderColor = c.accentSoftLip
+        }
+        ButtonVariant.Secondary -> {
+            faceBg = c.surface; lipBg = c.cardLip; fg = c.inkPrimary; borderColor = c.hairline
+        }
+        ButtonVariant.Ghost -> {
+            faceBg = if (pressed) c.surfaceMuted else Color.Transparent; lipBg = Color.Transparent; fg = c.inkSecondary; borderColor = null
+        }
+    }
+
+    val minFaceH = if (compact) 40.dp else 48.dp
+    Box(
+        propagateMinConstraints = true,
         modifier = modifier
-            .pressScale(source, enabled)
-            .defaultMinSize(minHeight = if (compact) 36.dp else 44.dp)
+            .defaultMinSize(minHeight = minFaceH + lipHeight)
             .clip(KumepoShapes.control)
-            .background(if (enabled) bg else bg.copy(alpha = bg.alpha * 0.5f))
-            .then(if (border != null) Modifier.border(1.dp, border, KumepoShapes.control) else Modifier)
             .clickable(
                 interactionSource = source,
                 indication = null,
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .padding(horizontal = if (compact) 12.dp else 16.dp),
+            ),
     ) {
-        val tint = if (enabled) fg else fg.copy(alpha = 0.5f)
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (compact) 16.dp else 18.dp))
-            if (text.isNotEmpty()) Spacer(Modifier.width(6.dp))
-        }
-        if (text.isNotEmpty()) {
-            Text(
-                text = text,
-                color = tint,
-                fontSize = if (compact) 13.sp else 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
+        if (lipHeight > 0.dp) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(top = lipHeight)
+                    .clip(KumepoShapes.control)
+                    .background(if (enabled) lipBg else lipBg.copy(alpha = 0.4f)),
             )
+        }
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .offset(y = pressOffset)
+                .padding(bottom = lipHeight)
+                .defaultMinSize(minHeight = minFaceH)
+                .clip(KumepoShapes.control)
+                .background(if (enabled) faceBg else faceBg.copy(alpha = 0.45f))
+                .then(if (borderColor != null) Modifier.border(2.dp, borderColor, KumepoShapes.control) else Modifier)
+                .padding(horizontal = if (compact) 14.dp else 20.dp),
+        ) {
+            val tint = if (enabled) fg else fg.copy(alpha = 0.55f)
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (compact) 19.dp else 21.dp))
+                if (text.isNotEmpty()) Spacer(Modifier.width(7.dp))
+            }
+            if (text.isNotEmpty()) {
+                Text(
+                    text = text,
+                    color = tint,
+                    fontSize = if (compact) 15.sp else 16.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
 
-/** A grouped surface: rows separated by hairlines, like iOS inset lists / Linear panels. */
+/**
+ * Duolingo-style crisp tactile card group: 2dp border + solid 3dp bottom lip.
+ */
 @Composable
 fun ListGroup(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalKumepoColors.current
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = KumepoShapes.card,
-        color = c.surface,
-        border = BorderStroke(1.dp, c.hairline),
-    ) {
-        Column(content = content)
+    Box(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 3.dp)
+                .clip(KumepoShapes.card)
+                .background(c.cardLip),
+        )
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 3.dp),
+            shape = KumepoShapes.card,
+            color = c.surface,
+            border = BorderStroke(2.dp, c.hairline),
+        ) {
+            Column(content = content)
+        }
+    }
+}
+
+/**
+ * Duolingo Unit-Header Banner: vibrant Macaron Leaf Green card with 4dp solid lip and
+ * a subtle right-side quick action button separated by a translucent divider.
+ */
+@Composable
+fun KumepoUnitBanner(
+    eyebrow: String,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    trailingIcon: ImageVector? = null,
+    trailingContentDesc: String? = null,
+    onTrailingClick: (() -> Unit)? = null,
+) {
+    val c = LocalKumepoColors.current
+    val bannerBg = if (c.isDark) Color(0xFF215E38) else c.accent
+    val bannerLip = if (c.isDark) Color(0xFF143D24) else c.accentPressed
+    val textOnBanner = Color.White
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 4.dp)
+                .clip(KumepoShapes.card)
+                .background(bannerLip),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp)
+                .clip(KumepoShapes.card)
+                .background(bannerBg)
+                .padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 16.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = eyebrow,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textOnBanner.copy(alpha = 0.82f),
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = title,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = textOnBanner,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = subtitle,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = textOnBanner.copy(alpha = 0.9f),
+                )
+            }
+            if (trailingIcon != null && onTrailingClick != null) {
+                Box(
+                    Modifier
+                        .padding(horizontal = 8.dp)
+                        .width(1.5.dp)
+                        .height(36.dp)
+                        .background(textOnBanner.copy(alpha = 0.25f)),
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(textOnBanner.copy(alpha = 0.16f))
+                        .clickable(role = Role.Button, onClick = onTrailingClick),
+                ) {
+                    Icon(trailingIcon, contentDescription = trailingContentDesc, tint = textOnBanner, modifier = Modifier.size(24.dp))
+                }
+            }
+        }
     }
 }
 
@@ -315,7 +460,7 @@ fun ListGroup(
 fun GroupDivider(startIndent: Dp = 16.dp) {
     HorizontalDivider(
         color = LocalKumepoColors.current.hairline,
-        thickness = 1.dp,
+        thickness = 1.5.dp,
         modifier = Modifier.padding(start = startIndent),
     )
 }
@@ -332,12 +477,12 @@ fun SectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 6.dp),
+            .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 8.dp),
     ) {
-        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.inkSecondary)
+        Text(title, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = c.inkSecondary)
         if (count != null) {
-            Spacer(Modifier.width(6.dp))
-            Text("$count", fontSize = 13.sp, color = c.inkTertiary)
+            Spacer(Modifier.width(7.dp))
+            Text("$count", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = c.inkTertiary)
         }
         Spacer(Modifier.weight(1f))
         if (trailing != null) trailing()
@@ -365,18 +510,18 @@ fun StatusBadge(text: String, tone: Tone = Tone.Neutral, modifier: Modifier = Mo
     Text(
         text = text,
         color = fg,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .clip(KumepoShapes.badge)
             .background(bg)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .padding(horizontal = 9.dp, vertical = 3.dp),
     )
 }
 
-/** Filter / choice chip. Selected = warm pistachio macaron tint with crisp matcha ink. */
+/** Tactile filter chip with crisp 2dp border + subtle lip. */
 @Composable
 fun KumepoChip(
     label: String,
@@ -389,30 +534,30 @@ fun KumepoChip(
     val c = LocalKumepoColors.current
     val bg = if (selected) c.accentSoft else c.surface
     val fg = if (selected) c.accent else c.inkSecondary
-    val bd = if (selected) c.accent.copy(alpha = 0.35f) else c.hairline
+    val bd = if (selected) c.accent else c.hairline
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .defaultMinSize(minHeight = 34.dp)
+            .defaultMinSize(minHeight = 42.dp)
             .clip(KumepoShapes.chip)
             .background(bg)
-            .border(1.dp, bd, KumepoShapes.chip)
+            .border(2.dp, bd, KumepoShapes.chip)
             .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 14.dp),
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(5.dp))
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
         }
-        Text(label, color = fg, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+        Text(label, color = fg, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
         if (count != null && count > 0) {
-            Spacer(Modifier.width(5.dp))
-            Text("$count", color = if (selected) c.accent.copy(alpha = 0.78f) else c.inkTertiary, fontSize = 12.sp)
+            Spacer(Modifier.width(6.dp))
+            Text("$count", color = if (selected) c.accent else c.inkTertiary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
-/** Compact segmented control (single choice). */
+/** Tactile segmented control. */
 @Composable
 fun SegmentedControl(
     options: List<Pair<String, String>>,
@@ -426,8 +571,9 @@ fun SegmentedControl(
             .fillMaxWidth()
             .clip(KumepoShapes.control)
             .background(c.surfaceMuted)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+            .border(1.5.dp, c.hairline, KumepoShapes.control)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEach { (key, label) ->
             val isSel = key == selected
@@ -435,17 +581,17 @@ fun SegmentedControl(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .weight(1f)
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(11.dp))
                     .background(if (isSel) c.surfaceElevated else Color.Transparent)
-                    .then(if (isSel) Modifier.border(1.dp, c.hairline, RoundedCornerShape(8.dp)) else Modifier)
+                    .then(if (isSel) Modifier.border(2.dp, c.accent, RoundedCornerShape(11.dp)) else Modifier)
                     .clickable(role = Role.Tab) { onSelect(key) },
             ) {
                 Text(
                     label,
-                    fontSize = 13.sp,
-                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSel) c.inkPrimary else c.inkSecondary,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isSel) c.accent else c.inkSecondary,
                     maxLines = 1,
                 )
             }
@@ -453,7 +599,6 @@ fun SegmentedControl(
     }
 }
 
-/** Standard settings / navigation row inside a ListGroup. */
 @Composable
 fun ListRow(
     title: String,
@@ -469,19 +614,19 @@ fun ListRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 52.dp)
+            .defaultMinSize(minHeight = 62.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         if (leadingIcon != null) {
-            Icon(leadingIcon, contentDescription = null, tint = leadingTint ?: c.inkSecondary, modifier = Modifier.size(20.dp))
+            Icon(leadingIcon, contentDescription = null, tint = leadingTint ?: c.inkSecondary, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(14.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, color = c.inkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, fontSize = 16.5.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(subtitle, fontSize = 13.sp, color = c.inkSecondary, lineHeight = 18.sp)
+                Spacer(Modifier.height(3.dp))
+                Text(subtitle, fontSize = 14.sp, color = c.inkSecondary, lineHeight = 20.sp)
             }
         }
         if (trailing != null) {
@@ -491,7 +636,6 @@ fun ListRow(
     }
 }
 
-/** Shared page header for root destinations. */
 @Composable
 fun PageHeader(
     title: String,
@@ -505,14 +649,14 @@ fun PageHeader(
         verticalAlignment = Alignment.Bottom,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = horizontalInset, end = (horizontalInset - 8.dp).coerceAtLeast(0.dp), top = 12.dp, bottom = 8.dp),
+            .padding(start = horizontalInset, end = (horizontalInset - 8.dp).coerceAtLeast(0.dp), top = 14.dp, bottom = 10.dp),
     ) {
         Column(Modifier.weight(1f)) {
             if (eyebrow != null) {
-                Text(eyebrow, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.inkTertiary)
-                Spacer(Modifier.height(2.dp))
+                Text(eyebrow, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = c.inkTertiary)
+                Spacer(Modifier.height(3.dp))
             }
-            Text(title, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary, letterSpacing = (-0.3).sp)
+            Text(title, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = c.inkPrimary, letterSpacing = (-0.3).sp)
         }
         if (actions != null) Row(verticalAlignment = Alignment.CenterVertically, content = actions)
     }
@@ -524,11 +668,11 @@ fun CodeBlock(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
     Surface(
         color = c.surfaceCode,
         shape = KumepoShapes.control,
-        border = if (c.isDark) BorderStroke(1.dp, c.hairline) else null,
+        border = BorderStroke(2.dp, c.hairline),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(vertical = 10.dp), content = content)
+        Column(Modifier.padding(vertical = 12.dp), content = content)
     }
 }
 
-val ContentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp)
+val ContentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 108.dp)

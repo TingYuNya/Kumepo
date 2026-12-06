@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -316,14 +317,29 @@ fun KumepoAndroidApp(
 
         val fab: @Composable () -> Unit = {
             if (showFab) {
-                FloatingActionButton(
-                    onClick = { openCapture(kind = if (route == "inbox") "note" else null) },
-                    containerColor = c.accent,
-                    contentColor = c.onAccent,
-                    shape = CircleShape,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp, pressedElevation = 1.dp),
+                Box(
+                    modifier = Modifier
+                        .size(width = 64.dp, height = 68.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) { openCapture(kind = if (route == "inbox") "note" else null) },
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = "新记录")
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(c.accentPressed),
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(c.accent),
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "新记录", tint = c.onAccent, modifier = Modifier.size(30.dp))
+                    }
                 }
             }
         }
@@ -410,13 +426,13 @@ private fun KumepoDockBar(
     val c = LocalKumepoColors.current
     Surface(color = c.surface, modifier = Modifier.fillMaxWidth()) {
         Column {
-            HorizontalDivider(color = c.hairline)
+            HorizontalDivider(color = c.hairline, thickness = 2.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TABS.forEach { t ->
@@ -426,11 +442,12 @@ private fun KumepoDockBar(
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = 52.dp)
+                            .defaultMinSize(minHeight = 60.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (selected) c.accentSoft else androidx.compose.ui.graphics.Color.Transparent)
+                            .then(if (selected) Modifier.border(2.dp, c.accent, RoundedCornerShape(14.dp)) else Modifier)
                             .clickable(role = Role.Tab) { onSelect(t.route) }
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = 7.dp),
                     ) {
                         TabIcon(
                             t = t,
@@ -438,11 +455,11 @@ private fun KumepoDockBar(
                             agent = agent,
                             tint = if (selected) c.accent else c.inkTertiary,
                         )
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             text = t.label,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                             color = if (selected) c.accent else c.inkTertiary,
                             maxLines = 1,
                         )
@@ -463,9 +480,9 @@ private fun TabIcon(t: Tab, store: KumepoStore, agent: AgentState, tint: android
     }
     val icon: @Composable () -> Unit = {
         if (tint != null) {
-            Icon(t.icon, contentDescription = t.label, tint = tint, modifier = Modifier.size(21.dp))
+            Icon(t.icon, contentDescription = t.label, tint = tint, modifier = Modifier.size(25.dp))
         } else {
-            Icon(t.icon, contentDescription = t.label, modifier = Modifier.size(21.dp))
+            Icon(t.icon, contentDescription = t.label, modifier = Modifier.size(25.dp))
         }
     }
     if (badge > 0) {

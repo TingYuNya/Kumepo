@@ -339,13 +339,13 @@ private fun SetupStep(n: Int, title: String, body: String) {
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(22.dp).clip(CircleShape).background(c.accentSoft),
-        ) { Text("$n", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.accent) }
+            modifier = Modifier.size(26.dp).clip(CircleShape).background(c.accentSoft),
+        ) { Text("$n", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = c.accent) }
         Spacer(Modifier.width(14.dp))
         Column {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.inkPrimary)
-            Spacer(Modifier.height(2.dp))
-            Text(body, fontSize = 13.sp, lineHeight = 18.sp, color = c.inkSecondary)
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.inkPrimary)
+            Spacer(Modifier.height(3.dp))
+            Text(body, fontSize = 14.5.sp, lineHeight = 20.sp, color = c.inkSecondary)
         }
     }
 }
@@ -354,14 +354,14 @@ private fun SetupStep(n: Int, title: String, body: String) {
 private fun Stat(label: String, value: String, modifier: Modifier, highlight: Boolean = false) {
     val c = LocalKumepoColors.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = if (highlight) c.warning else c.inkPrimary)
-        Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 12.sp, color = c.inkTertiary)
+        Text(value, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = if (highlight) c.warning else c.inkPrimary)
+        Spacer(Modifier.height(3.dp))
+        Text(label, fontSize = 13.5.sp, color = c.inkTertiary)
     }
 }
 
 @Composable
-fun CodeLine(text: String, color: Color, bg: Color = Color.Transparent, size: Int = 12) {
+fun CodeLine(text: String, color: Color, bg: Color = Color.Transparent, size: Int = 13) {
     Text(
         text = text,
         color = color,
@@ -430,7 +430,7 @@ private fun RunRow(run: RelayClient.Run, runnerName: String?, onClick: () -> Uni
             Text(Dates.relativeTime(run.updatedAt), fontSize = 12.sp, color = c.inkTertiary)
         }
         Spacer(Modifier.height(6.dp))
-        Text(run.prompt, fontSize = 14.sp, lineHeight = 20.sp, color = c.inkPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(run.prompt, fontSize = 16.sp, lineHeight = 22.sp, color = c.inkPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val extra = listOfNotNull(runnerName, run.diffSummary?.let { "Diff $it" }, run.testSummary?.let { "测试 $it" })
         if (extra.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))

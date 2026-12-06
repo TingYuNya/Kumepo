@@ -1,5 +1,6 @@
 package app.kumepo.mobile.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +60,8 @@ import app.kumepo.mobile.ui.mascot.PepoState
 import app.kumepo.mobile.ui.theme.ContentPadding
 import app.kumepo.mobile.ui.theme.GroupDivider
 import app.kumepo.mobile.ui.theme.KumepoChip
+import app.kumepo.mobile.ui.theme.KumepoShapes
+import app.kumepo.mobile.ui.theme.KumepoUnitBanner
 import app.kumepo.mobile.ui.theme.ListGroup
 import app.kumepo.mobile.ui.theme.LocalKumepoColors
 import app.kumepo.mobile.ui.theme.PageHeader
@@ -126,25 +130,51 @@ fun TodayScreen(
 
     LazyColumn(contentPadding = ContentPadding, modifier = Modifier.fillMaxSize()) {
         item(key = "header") {
-            PageHeader(
-                title = "今天",
+            KumepoUnitBanner(
                 eyebrow = "${Dates.headerLabel(today)} · ${settings.workspaceName ?: "本地"}",
-                horizontalInset = 4.dp,
-                actions = { PepoMascot(pepo, size = 34.dp, modifier = Modifier.padding(end = 4.dp, bottom = 2.dp)) },
+                title = "今天",
+                subtitle = when {
+                    totalToday == 0 && overdue.isEmpty() -> "今天还没有安排"
+                    todayOpen.isEmpty() && overdue.isEmpty() -> "今天的 $totalToday 项已全部完成"
+                    else -> "剩余 ${todayOpen.size + overdue.size} 项 · 已完成 ${doneToday.size} 项"
+                },
+                trailingIcon = Icons.Outlined.Mic,
+                trailingContentDesc = "快速记录",
+                onTrailingClick = onOpenCapture,
+                modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
             )
         }
-        item(key = "progress") {
-            val doneCount = doneToday.size
-            Text(
-                text = when {
-                    totalToday == 0 && overdue.isEmpty() -> "今天还没有安排"
-                    todayOpen.isEmpty() && overdue.isEmpty() -> "今天的 $doneCount 项已全部完成"
-                    else -> "剩余 ${todayOpen.size + overdue.size} 项 · 已完成 $doneCount 项"
-                },
-                fontSize = 13.sp,
-                color = c.inkSecondary,
-                modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
-            )
+        item(key = "pepo_bubble") {
+            val bubbleText = when {
+                agent.approvals.isNotEmpty() -> "有 ${agent.approvals.size} 项 Agent 操作等你审批"
+                agent.activeRuns > 0 -> "电脑上有 ${agent.activeRuns} 个 Agent 正在工作"
+                totalToday == 0 && overdue.isEmpty() -> "今天想先完成什么？点下方直接写下来吧。"
+                todayOpen.isEmpty() && overdue.isEmpty() -> "太棒了！今天的任务已经全部搞定。"
+                overdue.isNotEmpty() -> "有 ${overdue.size} 项逾期任务，可以先处理或移到今天。"
+                else -> "还有 ${todayOpen.size} 项待办，一项一项来！"
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+            ) {
+                PepoMascot(pepo, size = 54.dp)
+                Spacer(Modifier.width(12.dp))
+                Surface(
+                    shape = KumepoShapes.control,
+                    color = c.surface,
+                    border = BorderStroke(2.dp, c.hairline),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = bubbleText,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.inkPrimary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    )
+                }
+            }
         }
         if (settings.isConnected && (agent.activeRuns > 0 || agent.approvals.isNotEmpty())) {
             item(key = "agent") {
@@ -249,17 +279,17 @@ fun TasksScreen(
             ListGroup(Modifier.padding(bottom = 10.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.defaultMinSize(minHeight = 44.dp).padding(horizontal = 14.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 52.dp).padding(horizontal = 16.dp),
                 ) {
-                    Icon(Icons.Outlined.Search, null, tint = c.inkTertiary, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Box(Modifier.weight(1f).padding(vertical = 11.dp)) {
-                        if (query.isEmpty()) Text("搜索任务", fontSize = 14.sp, color = c.inkTertiary)
+                    Icon(Icons.Outlined.Search, null, tint = c.inkTertiary, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Box(Modifier.weight(1f).padding(vertical = 13.dp)) {
+                        if (query.isEmpty()) Text("搜索任务", fontSize = 16.sp, color = c.inkTertiary)
                         BasicTextField(
                             value = query,
                             onValueChange = { query = it },
                             singleLine = true,
-                            textStyle = TextStyle(fontSize = 14.sp, color = c.inkPrimary),
+                            textStyle = TextStyle(fontSize = 16.sp, color = c.inkPrimary),
                             cursorBrush = SolidColor(c.accent),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -443,7 +473,7 @@ private fun InboxRow(item: LocalCaptureItem, onConvert: () -> Unit, onDelete: ()
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.Top) {
                 if (body.isNotBlank()) {
-                    Text(body, fontSize = 14.sp, lineHeight = 20.sp, color = c.inkPrimary, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                    Text(body, fontSize = 16.sp, lineHeight = 23.sp, color = c.inkPrimary, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
