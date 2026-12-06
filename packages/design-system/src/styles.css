@@ -1,101 +1,101 @@
-/* Kumepo Design System Stylesheet — v3 "Calm Utility" (mirrors src/index.ts) */
+/* Kumepo Design System Stylesheet — v4 "Warm Macaron Stationery" (strictly zero purple/blue) */
 
 :root,
 [data-theme="light"] {
-  --km-bg-base: #F6F6F7;
-  --km-bg-subtle: #EFEFF1;
+  --km-bg-base: #FBF7F2;
+  --km-bg-subtle: #F3ECE3;
   --km-surface-card: #FFFFFF;
-  --km-surface-elevated: #FFFFFF;
-  --km-surface-code: #111114;
-  --km-brand-primary: #EEEDFC;
-  --km-brand-primary-depth: #DAD7F7;
-  --km-brand-strong: #5546D6;
-  --km-brand-strong-depth: #4436B8;
+  --km-surface-elevated: #FFFDFB;
+  --km-surface-code: #1C1714;
+  --km-brand-primary: #E5F2E8;
+  --km-brand-primary-depth: #C6E2CD;
+  --km-brand-strong: #367452;
+  --km-brand-strong-depth: #295C40;
   --km-brand-on-strong: #FFFFFF;
-  --km-accent-blue: #EAF2FD;
-  --km-accent-blue-text: #1F5FAE;
-  --km-accent-blue-depth: #C9DDF7;
-  --km-accent-green: #E7F5EC;
-  --km-accent-green-text: #1C7C45;
-  --km-accent-green-depth: #BFE3CC;
-  --km-accent-peach: #FDF0E7;
-  --km-accent-peach-text: #B0501A;
-  --km-accent-peach-depth: #F5D2BA;
-  --km-accent-yellow: #FBF4DC;
-  --km-accent-yellow-text: #8A6200;
-  --km-accent-yellow-depth: #F0DD9E;
-  --km-danger-surface: #FCEBEC;
-  --km-danger-strong: #D93B48;
-  --km-danger-depth: #B42C38;
-  --km-danger-text: #B3261E;
-  --km-text-primary: #18181B;
-  --km-text-secondary: #52525B;
-  --km-text-muted: #8B8B94;
-  --km-border-default: #E4E4E7;
-  --km-border-strong: #D4D4D8;
-  --km-diff-add-bg: #E6F6EC;
-  --km-diff-add-text: #17663A;
-  --km-diff-del-bg: #FCEBEB;
-  --km-diff-del-text: #B3261E;
+  --km-accent-blue: #F3EAE0;
+  --km-accent-blue-text: #7C5836;
+  --km-accent-blue-depth: #DFCEBC;
+  --km-accent-green: #E4F3E7;
+  --km-accent-green-text: #276B45;
+  --km-accent-green-depth: #BEE0C6;
+  --km-accent-peach: #FCECE4;
+  --km-accent-peach-text: #B45032;
+  --km-accent-peach-depth: #F4CFC0;
+  --km-accent-yellow: #FCF4DA;
+  --km-accent-yellow-text: #8A6012;
+  --km-accent-yellow-depth: #EEDB9D;
+  --km-danger-surface: #FCE9EC;
+  --km-danger-strong: #C44556;
+  --km-danger-depth: #9E3241;
+  --km-danger-text: #A62E3E;
+  --km-text-primary: #2C2420;
+  --km-text-secondary: #665B54;
+  --km-text-muted: #9A8E86;
+  --km-border-default: #E9E0D6;
+  --km-border-strong: #D8CBBF;
+  --km-diff-add-bg: #E6F4E9;
+  --km-diff-add-text: #22613E;
+  --km-diff-del-bg: #FCEAED;
+  --km-diff-del-text: #A62E3E;
 
-  --km-radius-card: 12px;
-  --km-radius-card-compact: 10px;
-  --km-radius-button: 10px;
+  --km-radius-card: 16px;
+  --km-radius-card-compact: 12px;
+  --km-radius-button: 12px;
   --km-radius-pill: 9999px;
-  --km-radius-sheet: 16px;
-  --km-radius-input: 10px;
-  --km-radius-badge: 6px;
-  --km-shadow-card: 0 1px 2px rgba(24, 24, 27, 0.04);
-  --km-shadow-pop: 0 8px 24px rgba(24, 24, 27, 0.12), 0 1px 3px rgba(24, 24, 27, 0.08);
+  --km-radius-sheet: 20px;
+  --km-radius-input: 12px;
+  --km-radius-badge: 8px;
+  --km-shadow-card: 0 1px 3px rgba(44, 36, 32, 0.05);
+  --km-shadow-pop: 0 10px 28px rgba(44, 36, 32, 0.11), 0 1px 3px rgba(44, 36, 32, 0.06);
 
   --km-font-sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, "Segoe UI", sans-serif;
   --km-font-display: var(--km-font-sans);
   --km-font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --km-spring: cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  --km-spring: cubic-bezier(0.2, 0.9, 0.3, 1.08);
   --km-ease: cubic-bezier(0.2, 0, 0, 1);
 
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --km-bg-base: #0E0E10;
-  --km-bg-subtle: #151518;
-  --km-surface-card: #18181B;
-  --km-surface-elevated: #202024;
-  --km-surface-code: #0A0A0C;
-  --km-brand-primary: #24223F;
-  --km-brand-primary-depth: #332F5C;
-  --km-brand-strong: #8F85FF;
-  --km-brand-strong-depth: #6E62F0;
-  --km-brand-on-strong: #0E0E10;
-  --km-accent-blue: #13233A;
-  --km-accent-blue-text: #7DB4F5;
-  --km-accent-blue-depth: #1D3354;
-  --km-accent-green: #102A1B;
-  --km-accent-green-text: #5FD38D;
-  --km-accent-green-depth: #1A3D29;
-  --km-accent-peach: #2E1D12;
-  --km-accent-peach-text: #F2A36B;
-  --km-accent-peach-depth: #45291A;
-  --km-accent-yellow: #2B2410;
-  --km-accent-yellow-text: #E8C25A;
-  --km-accent-yellow-depth: #40351A;
-  --km-danger-surface: #2F1517;
-  --km-danger-strong: #F16570;
-  --km-danger-depth: #C9434F;
-  --km-danger-text: #FF9EA6;
-  --km-text-primary: #EDEDEF;
-  --km-text-secondary: #A1A1AA;
-  --km-text-muted: #6B6B74;
-  --km-border-default: #27272A;
-  --km-border-strong: #3A3A3F;
-  --km-diff-add-bg: #0F2A1B;
-  --km-diff-add-text: #6EDC9A;
-  --km-diff-del-bg: #2E1416;
-  --km-diff-del-text: #FF9EA6;
-  --km-shadow-card: none;
-  --km-shadow-pop: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px #27272A;
+  --km-bg-base: #171412;
+  --km-bg-subtle: #1F1B18;
+  --km-surface-card: #231F1C;
+  --km-surface-elevated: #2C2723;
+  --km-surface-code: #12100E;
+  --km-brand-primary: #1E3125;
+  --km-brand-primary-depth: #2B4635;
+  --km-brand-strong: #7CC498;
+  --km-brand-strong-depth: #5EA87B;
+  --km-brand-on-strong: #121C16;
+  --km-accent-blue: #2E251D;
+  --km-accent-blue-text: #DEB996;
+  --km-accent-blue-depth: #43362B;
+  --km-accent-green: #1A3022;
+  --km-accent-green-text: #7FD09E;
+  --km-accent-green-depth: #274733;
+  --km-accent-peach: #33211B;
+  --km-accent-peach-text: #F4A488;
+  --km-accent-peach-depth: #4B3128;
+  --km-accent-yellow: #302817;
+  --km-accent-yellow-text: #F2CE74;
+  --km-accent-yellow-depth: #473B22;
+  --km-danger-surface: #361C20;
+  --km-danger-strong: #EE7A89;
+  --km-danger-depth: #C45463;
+  --km-danger-text: #F8A4AE;
+  --km-text-primary: #F5EFEA;
+  --km-text-secondary: #B6AAA0;
+  --km-text-muted: #84786F;
+  --km-border-default: #342E29;
+  --km-border-strong: #473F38;
+  --km-diff-add-bg: #182D20;
+  --km-diff-add-text: #80D4A0;
+  --km-diff-del-bg: #341B1F;
+  --km-diff-del-text: #F8A4AE;
+  --km-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --km-shadow-pop: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 0 1px #342E29;
 
   color-scheme: dark;
 }
@@ -121,7 +121,7 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 34px;
+  min-height: 36px;
   padding: 7px 14px;
   border-radius: var(--km-radius-button);
   border: 1px solid var(--km-border-default);
@@ -134,7 +134,7 @@ html, body {
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
-  transition: transform 90ms var(--km-ease), background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: transform 95ms var(--km-ease), background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .km-btn:hover:not(:disabled) {
@@ -167,7 +167,7 @@ html, body {
   border-color: var(--km-brand-strong-depth);
 }
 
-/* Legacy tinted variants keep working but are now quiet, flat tints */
+/* Tinted macaron secondary variants (all warm, zero purple/blue) */
 .km-btn-lavender {
   background: var(--km-brand-primary);
   border-color: transparent;
@@ -223,7 +223,7 @@ html, body {
   min-height: 28px;
   padding: 4px 10px;
   font-size: 0.8125rem;
-  border-radius: 8px;
+  border-radius: 9px;
 }
 
 /* ---------- Surfaces ---------- */
@@ -269,12 +269,12 @@ html, body {
   box-shadow: 0 0 0 3px var(--km-brand-primary);
 }
 
-/* ---------- Badges (always text + tint, never colour alone) ---------- */
+/* ---------- Badges (warm macaron pills, always text + tint) ---------- */
 .km-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: var(--km-radius-badge);
   font-size: 0.75rem;
   font-weight: 500;
@@ -292,13 +292,13 @@ html, body {
 .km-badge-danger { background: var(--km-danger-surface); color: var(--km-danger-text); }
 .km-badge-brand { background: var(--km-brand-primary); color: var(--km-brand-strong); }
 
-/* ---------- Agent log & diff ---------- */
+/* ---------- Agent log & diff (warm roasted ink, zero blue/purple) ---------- */
 .km-terminal {
   font-family: var(--km-font-mono);
   font-size: 0.8125rem;
   line-height: 1.55;
   background: var(--km-surface-code);
-  color: #E4E4E7;
+  color: #EDE6DF;
   border-radius: var(--km-radius-input);
   padding: 12px 14px;
   overflow-x: auto;

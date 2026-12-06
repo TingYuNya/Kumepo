@@ -300,7 +300,7 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute("data-theme", darkMode ? "dark" : "light");
     localStorage.setItem("kumepo:theme", darkMode ? "dark" : "light");
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", darkMode ? "#0E0E10" : "#F6F6F7");
+    if (meta) meta.setAttribute("content", darkMode ? "#171412" : "#FBF7F2");
   }, [darkMode]);
 
   useEffect(() => {
@@ -2395,11 +2395,11 @@ export const App: React.FC = () => {
                       <div className="field-row">
                         <Field label="配色" htmlFor="pepo-variant">
                           <select id="pepo-variant" className="km-select" value={pepoVariant} onChange={(e) => setPepoVariant(e.target.value as PepoVariant)}>
-                            <option value="cream">奶油 Cream</option>
-                            <option value="lavender">浅雾紫 Lavender</option>
-                            <option value="mint">薄荷绿 Mint</option>
-                            <option value="sky">云朵蓝 Sky</option>
-                            <option value="peach">蜜桃粉 Peach</option>
+                            <option value="cream">开心果抹茶 Matcha</option>
+                            <option value="lavender">柠檬黄油 Lemon</option>
+                            <option value="mint">薄荷青提 Mint</option>
+                            <option value="sky">焦糖奶茶 Caramel</option>
+                            <option value="peach">蜜桃珊瑚 Peach</option>
                             <option value="monochrome">单色 Mono</option>
                           </select>
                         </Field>

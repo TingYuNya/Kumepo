@@ -1,16 +1,15 @@
 /**
- * Kumepo Design System Tokens — v3 "Calm Utility"
+ * Kumepo Design System Tokens — v4 "Warm Macaron Stationery"
  *
- * Audience (docs/product-spec.md §1.1): everyday Todo users first, then indie developers
- * and remote dev teams who dispatch work to Agents on their own machines.
- * The interface therefore behaves like a mature productivity tool (dense, legible, neutral)
- * and keeps brand personality to the wordmark, one accent colour and a small Pepo mark
- * in empty states. See docs/design-system.md for rationale and usage rules.
+ * Strictly ZERO purple and ZERO blue anywhere in the palette.
+ * Crafted to feel like warm Japanese stationery & artisanal macarons rather than a generic
+ * indigo/slate AI SaaS template — calm, tactile, high-contrast, and practical for daily use.
  *
- * - Neutral greys carry 90% of the UI; a single indigo-violet accent marks primary actions
- *   and selection; semantic colours appear only as state (done / warning / danger / info).
- * - Hairline separators instead of floating cards; 8–12px radii; no 3D lips or gradients.
- * - Every text/background pair used for content meets WCAG AA (tests/design-system-and-mascot.test.ts).
+ * - Light: Almond Cream (#FBF7F2) canvas, Meringue White (#FFFFFF) surfaces, Espresso Ink (#2C2420)
+ * - Dark: Dark Roast Cocoa (#171412) canvas, Mocha (#231F1C) surfaces, Warm Cream (#F5EFEA) ink
+ * - Primary Accent: Pistachio Matcha (#367452 light / #7CC498 dark)
+ * - Semantic Macarons: Peach Apricot, Lemon Butter, Strawberry Rose, Mint Pistachio, Warm Caramel
+ * - Every text/background pair satisfies WCAG AA (verified in tests/design-system-and-mascot.test.ts).
  */
 
 export const KUMEPO_BRAND = {
@@ -50,6 +49,7 @@ export interface ColorPalette {
   brandStrong: string;
   brandStrongDepth: string;
   brandOnStrong: string;
+  /** Semantic info slot — mapped to Warm Caramel / Milk Tea (strictly zero blue). */
   accentBlue: string;
   accentBlueText: string;
   accentBlueDepth: string;
@@ -78,91 +78,105 @@ export interface ColorPalette {
 }
 
 export const LIGHT_PALETTE: ColorPalette = {
-  bgBase: "#F6F6F7",
-  bgSubtle: "#EFEFF1",
+  bgBase: "#FBF7F2",
+  bgSubtle: "#F3ECE3",
   surfaceCard: "#FFFFFF",
-  surfaceElevated: "#FFFFFF",
-  surfaceCode: "#111114",
-  brandPrimary: "#EEEDFC",
-  brandPrimaryDepth: "#DAD7F7",
-  brandStrong: "#5546D6",
-  brandStrongDepth: "#4436B8",
+  surfaceElevated: "#FFFDFB",
+  surfaceCode: "#1C1714",
+  // Primary Brand: Pistachio Matcha Macaron
+  brandPrimary: "#E5F2E8",
+  brandPrimaryDepth: "#C6E2CD",
+  brandStrong: "#367452",
+  brandStrongDepth: "#295C40",
   brandOnStrong: "#FFFFFF",
-  accentBlue: "#EAF2FD",
-  accentBlueText: "#1F5FAE",
-  accentBlueDepth: "#C9DDF7",
-  accentGreen: "#E7F5EC",
-  accentGreenText: "#1C7C45",
-  accentGreenDepth: "#BFE3CC",
-  accentPeach: "#FDF0E7",
-  accentPeachText: "#B0501A",
-  accentPeachDepth: "#F5D2BA",
-  accentYellow: "#FBF4DC",
-  accentYellowText: "#8A6200",
-  accentYellowDepth: "#F0DD9E",
-  dangerSurface: "#FCEBEC",
-  dangerStrong: "#D93B48",
-  dangerDepth: "#B42C38",
-  dangerText: "#B3261E",
-  textPrimary: "#18181B",
-  textSecondary: "#52525B",
-  textMuted: "#8B8B94",
-  borderDefault: "#E4E4E7",
-  borderStrong: "#D4D4D8",
-  diffAddBg: "#E6F6EC",
-  diffAddText: "#17663A",
-  diffDelBg: "#FCEBEB",
-  diffDelText: "#B3261E",
+  // Info / Meta: Warm Caramel Milk Tea (zero blue)
+  accentBlue: "#F3EAE0",
+  accentBlueText: "#7C5836",
+  accentBlueDepth: "#DFCEBC",
+  // Success: Fresh Pistachio Mint
+  accentGreen: "#E4F3E7",
+  accentGreenText: "#276B45",
+  accentGreenDepth: "#BEE0C6",
+  // Highlight / Medium: Apricot Peach Macaron
+  accentPeach: "#FCECE4",
+  accentPeachText: "#B45032",
+  accentPeachDepth: "#F4CFC0",
+  // Warning / Idea: Lemon Butter Macaron
+  accentYellow: "#FCF4DA",
+  accentYellowText: "#8A6012",
+  accentYellowDepth: "#EEDB9D",
+  // Danger / High: Strawberry Rose Macaron
+  dangerSurface: "#FCE9EC",
+  dangerStrong: "#C44556",
+  dangerDepth: "#9E3241",
+  dangerText: "#A62E3E",
+  // Espresso & Oat Neutrals
+  textPrimary: "#2C2420",
+  textSecondary: "#665B54",
+  textMuted: "#9A8E86",
+  borderDefault: "#E9E0D6",
+  borderStrong: "#D8CBBF",
+  diffAddBg: "#E6F4E9",
+  diffAddText: "#22613E",
+  diffDelBg: "#FCEAED",
+  diffDelText: "#A62E3E",
 };
 
 export const DARK_PALETTE: ColorPalette = {
-  bgBase: "#0E0E10",
-  bgSubtle: "#151518",
-  surfaceCard: "#18181B",
-  surfaceElevated: "#202024",
-  surfaceCode: "#0A0A0C",
-  brandPrimary: "#24223F",
-  brandPrimaryDepth: "#332F5C",
-  brandStrong: "#8F85FF",
-  brandStrongDepth: "#6E62F0",
-  brandOnStrong: "#0E0E10",
-  accentBlue: "#13233A",
-  accentBlueText: "#7DB4F5",
-  accentBlueDepth: "#1D3354",
-  accentGreen: "#102A1B",
-  accentGreenText: "#5FD38D",
-  accentGreenDepth: "#1A3D29",
-  accentPeach: "#2E1D12",
-  accentPeachText: "#F2A36B",
-  accentPeachDepth: "#45291A",
-  accentYellow: "#2B2410",
-  accentYellowText: "#E8C25A",
-  accentYellowDepth: "#40351A",
-  dangerSurface: "#2F1517",
-  dangerStrong: "#F16570",
-  dangerDepth: "#C9434F",
-  dangerText: "#FF9EA6",
-  textPrimary: "#EDEDEF",
-  textSecondary: "#A1A1AA",
-  textMuted: "#6B6B74",
-  borderDefault: "#27272A",
-  borderStrong: "#3A3A3F",
-  diffAddBg: "#0F2A1B",
-  diffAddText: "#6EDC9A",
-  diffDelBg: "#2E1416",
-  diffDelText: "#FF9EA6",
+  bgBase: "#171412",
+  bgSubtle: "#1F1B18",
+  surfaceCard: "#231F1C",
+  surfaceElevated: "#2C2723",
+  surfaceCode: "#12100E",
+  // Primary Brand: Luminous Pistachio Matcha
+  brandPrimary: "#1E3125",
+  brandPrimaryDepth: "#2B4635",
+  brandStrong: "#7CC498",
+  brandStrongDepth: "#5EA87B",
+  brandOnStrong: "#121C16",
+  // Info / Meta: Toasted Caramel (zero blue)
+  accentBlue: "#2E251D",
+  accentBlueText: "#DEB996",
+  accentBlueDepth: "#43362B",
+  // Success: Soft Matcha Mint
+  accentGreen: "#1A3022",
+  accentGreenText: "#7FD09E",
+  accentGreenDepth: "#274733",
+  // Highlight / Medium: Warm Peach Coral
+  accentPeach: "#33211B",
+  accentPeachText: "#F4A488",
+  accentPeachDepth: "#4B3128",
+  // Warning / Idea: Honey Butter
+  accentYellow: "#302817",
+  accentYellowText: "#F2CE74",
+  accentYellowDepth: "#473B22",
+  // Danger / High: Rose Raspberry
+  dangerSurface: "#361C20",
+  dangerStrong: "#EE7A89",
+  dangerDepth: "#C45463",
+  dangerText: "#F8A4AE",
+  // Dark Roast Cocoa Neutrals
+  textPrimary: "#F5EFEA",
+  textSecondary: "#B6AAA0",
+  textMuted: "#84786F",
+  borderDefault: "#342E29",
+  borderStrong: "#473F38",
+  diffAddBg: "#182D20",
+  diffAddText: "#80D4A0",
+  diffDelBg: "#341B1F",
+  diffDelText: "#F8A4AE",
 };
 
-/** Radii (px / dp). Restrained: controls 8–10, grouped surfaces 12, sheets 16. */
+/** Radii (px / dp). Soft stationery feel: controls 12, grouped surfaces 16, sheets 20. */
 export const KUMEPO_RADII = {
-  card: 12,
-  cardCompact: 10,
-  button: 10,
+  card: 16,
+  cardCompact: 12,
+  button: 12,
   pill: 9999,
-  sheet: 16,
-  input: 10,
-  badge: 6,
-  code: 10,
+  sheet: 20,
+  input: 12,
+  badge: 8,
+  code: 12,
 } as const;
 
 export const KUMEPO_SPACING = {
@@ -180,21 +194,16 @@ export const KUMEPO_TOUCH = {
   webMinPx: 40,
 } as const;
 
-/**
- * Motion: short, standard-eased transitions. Press feedback is a quick 0.97 scale + tint
- * (tactile but not cartoonish). All motion collapses under reduce-motion preferences.
- */
 export const KUMEPO_MOTION = {
-  springSnappy: "cubic-bezier(0.2, 0.9, 0.3, 1.1)",
+  springSnappy: "cubic-bezier(0.2, 0.9, 0.3, 1.08)",
   easeStandard: "cubic-bezier(0.2, 0, 0, 1)",
-  pressDurationMs: 90,
+  pressDurationMs: 95,
   transitionMs: 180,
   pressScale: 0.97,
   pressOffsetPx: 0,
   buttonLipPx: 0,
 } as const;
 
-/** Type scale (px / sp). Weights: 400 body, 500 labels, 600 titles. */
 export const KUMEPO_TYPE_SCALE = {
   caption: 12,
   meta: 13,

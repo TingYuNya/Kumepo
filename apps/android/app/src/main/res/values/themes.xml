@@ -4,6 +4,6 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@color/kumepo_canvas</item>
     </style>
-    <color name="kumepo_canvas">#F6F6F7</color>
-    <color name="kumepo_icon_bg">#5546D6</color>
+    <color name="kumepo_canvas">#FBF7F2</color>
+    <color name="kumepo_icon_bg">#367452</color>
 </resources>

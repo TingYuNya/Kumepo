@@ -51,10 +51,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Kumepo Design System v3 "Calm Utility" for Jetpack Compose.
- * Mirrors packages/design-system/src/index.ts. Neutral greys carry the interface, one
- * indigo-violet accent marks primary actions / selection, semantic colours only express state.
- * Hairline-separated grouped lists, 8–12dp radii, no 3D lips, gradients or heavy shadows.
+ * Kumepo Design System v4 "Warm Macaron Stationery" for Jetpack Compose.
+ * Mirrors packages/design-system/src/index.ts. Strictly ZERO purple and ZERO blue.
+ * Warm almond cream / espresso cocoa neutrals, pistachio matcha primary accent, and
+ * peach / lemon / strawberry / caramel semantic macaron tints.
  */
 @Immutable
 data class KumepoColors(
@@ -82,77 +82,77 @@ data class KumepoColors(
     val info: Color,
     val infoSoft: Color,
 ) {
-    // The code surface is always dark in both themes, so diff colours are fixed.
-    val codeText: Color get() = Color(0xFFE4E4E7)
-    val codeMuted: Color get() = Color(0xFF8B8B94)
-    val diffAddBg: Color get() = Color(0xFF0F2A1B)
-    val diffAddFg: Color get() = Color(0xFF6EDC9A)
-    val diffDelBg: Color get() = Color(0xFF2E1416)
-    val diffDelFg: Color get() = Color(0xFFFF9EA6)
-    val diffHunk: Color get() = Color(0xFF7DB4F5)
+    // Code surface is warm dark roast ink in both themes; zero blue/purple.
+    val codeText: Color get() = Color(0xFFEDE6DF)
+    val codeMuted: Color get() = Color(0xFF9A8E86)
+    val diffAddBg: Color get() = Color(0xFF182D20)
+    val diffAddFg: Color get() = Color(0xFF80D4A0)
+    val diffDelBg: Color get() = Color(0xFF341B1F)
+    val diffDelFg: Color get() = Color(0xFFF8A4AE)
+    val diffHunk: Color get() = Color(0xFFF2CE74)
 }
 
 val KumepoLightColors = KumepoColors(
     isDark = false,
-    canvas = Color(0xFFF6F6F7),
+    canvas = Color(0xFFFBF7F2),
     surface = Color(0xFFFFFFFF),
-    surfaceMuted = Color(0xFFEFEFF1),
-    surfaceElevated = Color(0xFFFFFFFF),
-    surfaceCode = Color(0xFF111114),
-    hairline = Color(0xFFE4E4E7),
-    hairlineStrong = Color(0xFFD4D4D8),
-    inkPrimary = Color(0xFF18181B),
-    inkSecondary = Color(0xFF52525B),
-    inkTertiary = Color(0xFF8B8B94),
-    accent = Color(0xFF5546D6),
-    accentPressed = Color(0xFF4436B8),
-    accentSoft = Color(0xFFEEEDFC),
+    surfaceMuted = Color(0xFFF3ECE3),
+    surfaceElevated = Color(0xFFFFFDFB),
+    surfaceCode = Color(0xFF1C1714),
+    hairline = Color(0xFFE9E0D6),
+    hairlineStrong = Color(0xFFD8CBBF),
+    inkPrimary = Color(0xFF2C2420),
+    inkSecondary = Color(0xFF665B54),
+    inkTertiary = Color(0xFF9A8E86),
+    accent = Color(0xFF367452),
+    accentPressed = Color(0xFF295C40),
+    accentSoft = Color(0xFFE5F2E8),
     onAccent = Color(0xFFFFFFFF),
-    success = Color(0xFF1C7C45),
-    successSoft = Color(0xFFE7F5EC),
-    warning = Color(0xFFB0501A),
-    warningSoft = Color(0xFFFDF0E7),
-    danger = Color(0xFFC8303D),
-    dangerSoft = Color(0xFFFCEBEC),
-    info = Color(0xFF1F5FAE),
-    infoSoft = Color(0xFFEAF2FD),
+    success = Color(0xFF276B45),
+    successSoft = Color(0xFFE4F3E7),
+    warning = Color(0xFFB45032),
+    warningSoft = Color(0xFFFCECE4),
+    danger = Color(0xFFC44556),
+    dangerSoft = Color(0xFFFCE9EC),
+    info = Color(0xFF7C5836),
+    infoSoft = Color(0xFFF3EAE0),
 )
 
 val KumepoDarkColors = KumepoColors(
     isDark = true,
-    canvas = Color(0xFF0E0E10),
-    surface = Color(0xFF18181B),
-    surfaceMuted = Color(0xFF222226),
-    surfaceElevated = Color(0xFF202024),
-    surfaceCode = Color(0xFF0A0A0C),
-    hairline = Color(0xFF27272A),
-    hairlineStrong = Color(0xFF3A3A3F),
-    inkPrimary = Color(0xFFEDEDEF),
-    inkSecondary = Color(0xFFA1A1AA),
-    inkTertiary = Color(0xFF71717A),
-    accent = Color(0xFF8F85FF),
-    accentPressed = Color(0xFF6E62F0),
-    accentSoft = Color(0xFF24223F),
-    onAccent = Color(0xFF0E0E10),
-    success = Color(0xFF5FD38D),
-    successSoft = Color(0xFF102A1B),
-    warning = Color(0xFFF2A36B),
-    warningSoft = Color(0xFF2E1D12),
-    danger = Color(0xFFF16570),
-    dangerSoft = Color(0xFF2F1517),
-    info = Color(0xFF7DB4F5),
-    infoSoft = Color(0xFF13233A),
+    canvas = Color(0xFF171412),
+    surface = Color(0xFF231F1C),
+    surfaceMuted = Color(0xFF2C2723),
+    surfaceElevated = Color(0xFF302A25),
+    surfaceCode = Color(0xFF12100E),
+    hairline = Color(0xFF342E29),
+    hairlineStrong = Color(0xFF473F38),
+    inkPrimary = Color(0xFFF5EFEA),
+    inkSecondary = Color(0xFFB6AAA0),
+    inkTertiary = Color(0xFF84786F),
+    accent = Color(0xFF7CC498),
+    accentPressed = Color(0xFF5EA87B),
+    accentSoft = Color(0xFF1E3125),
+    onAccent = Color(0xFF121C16),
+    success = Color(0xFF7FD09E),
+    successSoft = Color(0xFF1A3022),
+    warning = Color(0xFFF4A488),
+    warningSoft = Color(0xFF33211B),
+    danger = Color(0xFFEE7A89),
+    dangerSoft = Color(0xFF361C20),
+    info = Color(0xFFDEB996),
+    infoSoft = Color(0xFF2E251D),
 )
 
 val LocalKumepoColors = staticCompositionLocalOf { KumepoLightColors }
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
 object KumepoShapes {
-    val card = RoundedCornerShape(12.dp)
-    val control = RoundedCornerShape(10.dp)
-    val chip = RoundedCornerShape(8.dp)
-    val badge = RoundedCornerShape(6.dp)
-    val sheet = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+    val card = RoundedCornerShape(16.dp)
+    val control = RoundedCornerShape(12.dp)
+    val chip = RoundedCornerShape(10.dp)
+    val badge = RoundedCornerShape(8.dp)
+    val sheet = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     val pill = RoundedCornerShape(999.dp)
 }
 
@@ -209,9 +209,9 @@ fun KumepoTheme(
             outline = km.hairlineStrong,
             outlineVariant = km.hairline,
             error = km.danger,
-            inverseSurface = Color(0xFF27272A),
-            inverseOnSurface = Color(0xFFF4F4F5),
-            inversePrimary = Color(0xFFB4ADFF),
+            inverseSurface = Color(0xFF2C2420),
+            inverseOnSurface = Color(0xFFFBF7F2),
+            inversePrimary = Color(0xFF8ED1A8),
         )
     }
     CompositionLocalProvider(
@@ -376,7 +376,7 @@ fun StatusBadge(text: String, tone: Tone = Tone.Neutral, modifier: Modifier = Mo
     )
 }
 
-/** Filter / choice chip. Selected = ink-filled for strong, neutral contrast. */
+/** Filter / choice chip. Selected = warm pistachio macaron tint with crisp matcha ink. */
 @Composable
 fun KumepoChip(
     label: String,
@@ -387,15 +387,16 @@ fun KumepoChip(
     count: Int? = null,
 ) {
     val c = LocalKumepoColors.current
-    val bg = if (selected) c.inkPrimary else c.surface
-    val fg = if (selected) c.canvas else c.inkSecondary
+    val bg = if (selected) c.accentSoft else c.surface
+    val fg = if (selected) c.accent else c.inkSecondary
+    val bd = if (selected) c.accent.copy(alpha = 0.35f) else c.hairline
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .defaultMinSize(minHeight = 34.dp)
             .clip(KumepoShapes.chip)
             .background(bg)
-            .then(if (!selected) Modifier.border(1.dp, c.hairline, KumepoShapes.chip) else Modifier)
+            .border(1.dp, bd, KumepoShapes.chip)
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp),
     ) {
@@ -403,10 +404,10 @@ fun KumepoChip(
             Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(5.dp))
         }
-        Text(label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = fg, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
         if (count != null && count > 0) {
             Spacer(Modifier.width(5.dp))
-            Text("$count", color = if (selected) c.canvas.copy(alpha = 0.7f) else c.inkTertiary, fontSize = 12.sp)
+            Text("$count", color = if (selected) c.accent.copy(alpha = 0.78f) else c.inkTertiary, fontSize = 12.sp)
         }
     }
 }

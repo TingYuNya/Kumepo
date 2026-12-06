@@ -8,18 +8,26 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
@@ -34,9 +42,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -45,9 +50,13 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -311,8 +320,8 @@ fun KumepoAndroidApp(
                     onClick = { openCapture(kind = if (route == "inbox") "note" else null) },
                     containerColor = c.accent,
                     contentColor = c.onAccent,
-                    shape = RoundedCornerShape(16.dp),
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp, pressedElevation = 1.dp),
+                    shape = CircleShape,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp, pressedElevation = 1.dp),
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = "新记录")
                 }
@@ -360,26 +369,12 @@ fun KumepoAndroidApp(
                 floatingActionButton = fab,
                 bottomBar = {
                     if (isRoot) {
-                        Column {
-                            HorizontalDivider(color = c.hairline)
-                            NavigationBar(containerColor = c.surface, tonalElevation = 0.dp) {
-                                TABS.forEach { t ->
-                                    NavigationBarItem(
-                                        selected = route == t.route,
-                                        onClick = { nav.navigateTab(t.route) },
-                                        icon = { TabIcon(t, store, agent) },
-                                        label = { Text(t.label, fontSize = 12.sp, fontWeight = if (route == t.route) FontWeight.SemiBold else FontWeight.Normal) },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = c.accent,
-                                            selectedTextColor = c.inkPrimary,
-                                            indicatorColor = c.accentSoft,
-                                            unselectedIconColor = c.inkTertiary,
-                                            unselectedTextColor = c.inkTertiary,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
+                        KumepoDockBar(
+                            currentRoute = route,
+                            store = store,
+                            agent = agent,
+                            onSelect = { nav.navigateTab(it) },
+                        )
                     }
                 },
             ) { pad ->
@@ -406,23 +401,84 @@ fun KumepoAndroidApp(
 }
 
 @Composable
-private fun TabIcon(t: Tab, store: KumepoStore, agent: AgentState) {
+private fun KumepoDockBar(
+    currentRoute: String,
+    store: KumepoStore,
+    agent: AgentState,
+    onSelect: (String) -> Unit,
+) {
+    val c = LocalKumepoColors.current
+    Surface(color = c.surface, modifier = Modifier.fillMaxWidth()) {
+        Column {
+            HorizontalDivider(color = c.hairline)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TABS.forEach { t ->
+                    val selected = currentRoute == t.route
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 52.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) c.accentSoft else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable(role = Role.Tab) { onSelect(t.route) }
+                            .padding(vertical = 6.dp),
+                    ) {
+                        TabIcon(
+                            t = t,
+                            store = store,
+                            agent = agent,
+                            tint = if (selected) c.accent else c.inkTertiary,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = t.label,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) c.accent else c.inkTertiary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabIcon(t: Tab, store: KumepoStore, agent: AgentState, tint: androidx.compose.ui.graphics.Color? = null) {
+    val c = LocalKumepoColors.current
     val badge = when (t.route) {
         "inbox" -> store.items.size
         "agent" -> agent.approvals.size
         else -> 0
     }
+    val icon: @Composable () -> Unit = {
+        if (tint != null) {
+            Icon(t.icon, contentDescription = t.label, tint = tint, modifier = Modifier.size(21.dp))
+        } else {
+            Icon(t.icon, contentDescription = t.label, modifier = Modifier.size(21.dp))
+        }
+    }
     if (badge > 0) {
         BadgedBox(badge = {
             Badge(
-                containerColor = if (t.route == "agent") LocalKumepoColors.current.warning else LocalKumepoColors.current.accent,
-                contentColor = LocalKumepoColors.current.onAccent,
+                containerColor = if (t.route == "agent") c.warning else c.accent,
+                contentColor = c.onAccent,
             ) {
                 Text(if (badge > 99) "99+" else "$badge", fontSize = 10.sp)
             }
-        }) { Icon(t.icon, contentDescription = t.label) }
+        }) { icon() }
     } else {
-        Icon(t.icon, contentDescription = t.label)
+        icon()
     }
 }
 

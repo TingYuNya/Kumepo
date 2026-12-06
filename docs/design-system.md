@@ -1,4 +1,4 @@
-# Kumepo Design System — v3 "Calm Utility"
+# Kumepo Design System — v4 "Warm Macaron Stationery" (Zero Purple / Zero Blue)
 
 > Source of truth: [`packages/design-system/src/index.ts`](../packages/design-system/src/index.ts) (TS tokens),
 > mirrored in [`styles.css`](../packages/design-system/src/styles.css), Android
@@ -36,20 +36,20 @@ and made states hard to read. v3 keeps every requirement of spec §16 but change
 
 ## 3. Tokens
 
-### Colour (light / dark)
+### Colour (light / dark — strictly zero purple and zero blue)
 
 | Role | Light | Dark | Usage |
 |---|---|---|---|
-| canvas `bgBase` | `#F6F6F7` | `#0E0E10` | App background |
-| surface `surfaceCard` | `#FFFFFF` | `#18181B` | Grouped lists, sheets |
-| muted `bgSubtle` | `#EFEFF1` | `#151518` / `#222226` (Android inputs) | Inputs, segmented track |
-| hairline `borderDefault` | `#E4E4E7` | `#27272A` | 1px separators & borders |
-| ink `textPrimary` | `#18181B` | `#EDEDEF` | Titles, body (≥ 7:1) |
-| ink secondary | `#52525B` | `#A1A1AA` | Meta text (≥ 4.5:1) |
-| ink tertiary | `#8B8B94` | `#6B6B74` | Placeholders, timestamps only |
-| accent `brandStrong` | `#5546D6` | `#8F85FF` | Primary buttons, selection, links (≥ 4.5:1) |
-| accent soft `brandPrimary` | `#EEEDFC` | `#24223F` | Selected nav indicator, tonal buttons |
-| success / warning / danger / info | `#1C7C45` / `#B0501A` / `#C8303D` / `#1F5FAE` | `#5FD38D` / `#F2A36B` / `#F16570` / `#7DB4F5` | State text + tinted badge |
+| canvas `bgBase` | `#FBF7F2` | `#171412` | Almond cream / dark roast cocoa canvas |
+| surface `surfaceCard` | `#FFFFFF` | `#231F1C` | Meringue white / warm mocha surfaces |
+| muted `bgSubtle` | `#F3ECE3` | `#1F1B18` / `#2C2723` | Warm oat inputs, segmented track |
+| hairline `borderDefault` | `#E9E0D6` | `#342E29` | Biscuit 1px separators & borders |
+| ink `textPrimary` | `#2C2420` | `#F5EFEA` | Espresso / warm cream ink (≥ 13:1) |
+| ink secondary | `#665B54` | `#B6AAA0` | Roasted chestnut / warm oat (≥ 5.5:1) |
+| ink tertiary | `#9A8E86` | `#84786F` | Latte placeholders, timestamps |
+| accent `brandStrong` | `#367452` | `#7CC498` | Pistachio matcha primary buttons & selection (≥ 4.5:1) |
+| accent soft `brandPrimary` | `#E5F2E8` | `#1E3125` | Pistachio nav pill, tonal buttons |
+| success / warning / danger / info | `#276B45` / `#B45032` / `#C44556` / `#7C5836` | `#7FD09E` / `#F4A488` / `#EE7A89` / `#DEB996` | Mint / Peach / Strawberry / Caramel macaron states |
 
 Rules: never use more than one accent hue for decoration on a screen; colour never carries meaning alone (badges always
 have text, priority rings are paired with "高/中/低优先级" labels, overdue dates say "已逾期").

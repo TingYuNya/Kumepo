@@ -53,28 +53,28 @@ interface MarkColors {
 }
 
 const LIGHT: Record<Exclude<PepoVariant, "monochrome">, MarkColors> = {
-  cream: { stroke: "#5546D6", tint: "#EEEDFC" },
-  lavender: { stroke: "#5546D6", tint: "#EEEDFC" },
-  mint: { stroke: "#1C7C45", tint: "#E7F5EC" },
-  sky: { stroke: "#1F5FAE", tint: "#EAF2FD" },
-  peach: { stroke: "#B0501A", tint: "#FDF0E7" },
+  cream: { stroke: "#367452", tint: "#E5F2E8" },
+  lavender: { stroke: "#8A6012", tint: "#FCF4DA" },
+  mint: { stroke: "#276B45", tint: "#E4F3E7" },
+  sky: { stroke: "#7C5836", tint: "#F3EAE0" },
+  peach: { stroke: "#B45032", tint: "#FCECE4" },
 };
 
 const DARK: Record<Exclude<PepoVariant, "monochrome">, MarkColors> = {
-  cream: { stroke: "#8F85FF", tint: "#24223F" },
-  lavender: { stroke: "#8F85FF", tint: "#24223F" },
-  mint: { stroke: "#5FD38D", tint: "#102A1B" },
-  sky: { stroke: "#7DB4F5", tint: "#13233A" },
-  peach: { stroke: "#F2A36B", tint: "#2E1D12" },
+  cream: { stroke: "#7CC498", tint: "#1E3125" },
+  lavender: { stroke: "#F2CE74", tint: "#302817" },
+  mint: { stroke: "#7FD09E", tint: "#1A3022" },
+  sky: { stroke: "#DEB996", tint: "#2E251D" },
+  peach: { stroke: "#F4A488", tint: "#33211B" },
 };
 
 const STATE_DOT: Partial<Record<PepoState, { light: string; dark: string }>> = {
-  recording: { light: "#C8303D", dark: "#F16570" },
-  coding: { light: "#1C7C45", dark: "#5FD38D" },
-  approval: { light: "#B0501A", dark: "#F2A36B" },
-  verifying: { light: "#1F5FAE", dark: "#7DB4F5" },
-  organizing: { light: "#5546D6", dark: "#8F85FF" },
-  offline: { light: "#8B8B94", dark: "#6B6B74" },
+  recording: { light: "#C44556", dark: "#EE7A89" },
+  coding: { light: "#276B45", dark: "#7FD09E" },
+  approval: { light: "#B45032", dark: "#F4A488" },
+  verifying: { light: "#8A6012", dark: "#F2CE74" },
+  organizing: { light: "#367452", dark: "#7CC498" },
+  offline: { light: "#9A8E86", dark: "#84786F" },
 };
 
 function renderEyes(state: PepoState, stroke: string): string {
@@ -167,7 +167,7 @@ export function renderPepoSvg(options: PepoRenderOptions = {}): string {
 export function renderKumepoAppIconSvg(size = 512): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 48 48" role="img" aria-label="Kumepo App Icon">
   <title>Kumepo App Icon</title>
-  <rect width="48" height="48" rx="11" fill="#5546D6"/>
+  <rect width="48" height="48" rx="11" fill="#367452"/>
   <g transform="translate(24 24) scale(0.72) translate(-24 -25)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round">
     <path d="M11.05 18.43 A5.5 5.5 0 1 1 18.78 11.94"/>
     <path d="M29.22 11.94 A5.5 5.5 0 1 1 36.95 18.43"/>
