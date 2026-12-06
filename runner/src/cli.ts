@@ -1,10 +1,12 @@
 #!/usr/bin/env node
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { AdapterRegistry } from "./adapters/registry.js";
 import { RunnerStorage } from "./storage/db.js";
 import { KumepoRunnerEngine } from "./transport/runner-engine.js";
-import { inspectRepository } from "./worktree/git.js";
+import { cleanupWorktree, extractUnifiedDiff, inspectRepository, prepareIsolatedWorktree } from "./worktree/git.js";
 
 /**
  * Kumepo Runner CLI (`kumepo`) (Section 12.1)
@@ -60,6 +62,7 @@ Usage:
   kumepo projects list
   kumepo projects remove --ref <ALIAS>
   kumepo agents [--enable-test-agent]
+  kumepo test-run
   kumepo revoke
   kumepo stop
   kumepo update
@@ -71,6 +74,58 @@ Usage:
       const reg = new AdapterRegistry({ enableTestAcpAdapter: Boolean(flags["enable-test-agent"]) });
       const detected = await reg.detectAll();
       console.log(JSON.stringify({ agents: detected }, null, 2));
+      return;
+    }
+
+    if (cmd === "test-run") {
+      // Safe, harmless real ACP stdio + Git Worktree self-test inside a temporary repo (never touches production repos!)
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "kumepo-self-test-"));
+      try {
+        execFileSync("git", ["init", "-b", "main"], { cwd: tmpRoot, stdio: "ignore" });
+        execFileSync("git", ["config", "user.email", "test@kumepo.local"], { cwd: tmpRoot, stdio: "ignore" });
+        execFileSync("git", ["config", "user.name", "Kumepo Self Test"], { cwd: tmpRoot, stdio: "ignore" });
+        fs.writeFileSync(path.join(tmpRoot, "README.md"), "# Temporary Kumepo Test Repo\n", "utf8");
+        execFileSync("git", ["add", "README.md"], { cwd: tmpRoot, stdio: "ignore" });
+        execFileSync("git", ["commit", "-m", "init"], { cwd: tmpRoot, stdio: "ignore" });
+
+        const wt = prepareIsolatedWorktree(tmpRoot, `selftest_${Date.now()}`);
+        const reg = new AdapterRegistry({ enableTestAcpAdapter: true });
+        const adapter = reg.get("acp_test")!;
+        let approvalsRequested = 0;
+        const handle = await adapter.createSession({
+          run_id: "self_test",
+          session_id: "self_test_sess",
+          working_dir: wt.working_dir,
+          allowed_root: wt.working_dir,
+          onApprovalRequest: async () => {
+            approvalsRequested += 1;
+            return "approve_once";
+          },
+        });
+        const events = [];
+        for await (const ev of adapter.sendTurn(handle, { prompt: "Verify harmless ACP self-test" })) {
+          events.push(ev);
+        }
+        await adapter.close(handle);
+        const diff = extractUnifiedDiff(wt.working_dir);
+        cleanupWorktree(tmpRoot, wt.working_dir);
+        console.log(
+          JSON.stringify(
+            {
+              ok: diff.changed_files.includes("KUMEPO_TEST_OUTPUT.md"),
+              adapter: "acp_test [TEST]",
+              approvals_requested: approvalsRequested,
+              events_received: events.length,
+              changed_files: diff.changed_files,
+              main_tree_untouched: !fs.existsSync(path.join(tmpRoot, "KUMEPO_TEST_OUTPUT.md")),
+            },
+            null,
+            2,
+          ),
+        );
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
       return;
     }
 

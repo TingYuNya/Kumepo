@@ -38,6 +38,7 @@ import {
   saveConnection,
   type InstanceConnection,
 } from "./lib/api.js";
+import { KumepoWebSocketClient } from "./lib/ws.js";
 
 type TabId = "today" | "inbox" | "tasks" | "projects" | "agents" | "bugs" | "workspace" | "settings";
 
@@ -172,6 +173,14 @@ export const App: React.FC = () => {
   const [bugs, setBugs] = useState<BugItem[]>([]);
   const [providers, setProviders] = useState<ProviderItem[]>([]);
   const [usageSummary, setUsageSummary] = useState<Record<string, unknown> | null>(null);
+  const [wsStatus, setWsStatus] = useState<"connecting" | "connected" | "disconnected">("disconnected");
+  const [selectedProviderId, setSelectedProviderId] = useState<string>("");
+  const [aiDraftByItem, setAiDraftByItem] = useState<
+    Record<string, { summary: string; is_mock: boolean; suggestions: Array<{ title: string; description: string; priority: string | null; tags: string[]; uncertainties: string[] }> }>
+  >({});
+  const [bugDuplicates, setBugDuplicates] = useState<Record<string, Array<{ bug_id: string; title: string; similarity_score: number; status: string }>>>({});
+  const [feedbackLinks, setFeedbackLinks] = useState<Record<string, string>>({});
+  const [inviteOutput, setInviteOutput] = useState<string>("");
 
   // Quick Capture modal state
   const [captureOpen, setCaptureOpen] = useState<boolean>(false);
@@ -283,8 +292,138 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (conn.mode === "self_hosted" && conn.accessToken && conn.workspaceId) {
       void refreshCloudWorkspace(conn);
+      const wsClient = new KumepoWebSocketClient(
+        conn,
+        (env) => {
+          if (env.type === "sync.changed" || env.type === "presence" || env.type === "approval.request" || env.type === "task.claimed") {
+            void refreshCloudWorkspace(conn);
+          } else if (env.type === "run.event.batch" && env.run_id) {
+            if (selectedRunId === env.run_id) {
+              const incoming = (env.payload.events as Array<{ sequence: number; kind: string; text?: string; diff_unified?: string }>) ?? [];
+              setSelectedRunEvents((prev) => {
+                const seen = new Set(prev.map((e) => e.sequence));
+                return [...prev, ...incoming.filter((e) => !seen.has(e.sequence))];
+              });
+            }
+            void refreshCloudWorkspace(conn);
+          }
+        },
+        (st) => setWsStatus(st),
+      );
+      wsClient.start();
+      return () => wsClient.stop();
+    } else {
+      setWsStatus("disconnected");
     }
   }, [conn.mode, conn.workspaceId, conn.accessToken]);
+
+  const handleOrganizeItem = async (itemId: string) => {
+    const pid = selectedProviderId || providers[0]?.id;
+    if (!conn.workspaceId || !pid) {
+      showNotice("error", "请先在「设置」中配置至少一个 AI Provider（或 Mock Test Provider）");
+      return;
+    }
+    try {
+      const res = await apiRequest<{
+        is_mock: boolean;
+        draft: { summary: string; suggestions: Array<{ title: string; description: string; priority: string | null; tags: string[]; uncertainties: string[] }> };
+      }>(conn, `/api/v1/workspaces/${conn.workspaceId}/ai/organize`, {
+        method: "POST",
+        body: JSON.stringify({ item_id: itemId, provider_id: pid }),
+      });
+      setAiDraftByItem((prev) => ({
+        ...prev,
+        [itemId]: { summary: res.draft.summary, is_mock: res.is_mock, suggestions: res.draft.suggestions },
+      }));
+      showNotice("ok", res.is_mock ? "已生成 AI 草案（来自 Mock Test Provider）" : "AI 已生成可编辑 Todo 草案");
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "AI 整理失败（原始记录已保留）");
+    }
+  };
+
+  const handleAcceptSuggestion = async (itemId: string, s: { title: string; description: string; priority: string | null; tags: string[] }) => {
+    if (!conn.workspaceId) return;
+    await apiRequest(conn, `/api/v1/workspaces/${conn.workspaceId}/tasks`, {
+      method: "POST",
+      body: JSON.stringify({
+        source_item_id: itemId,
+        title: s.title,
+        description: s.description,
+        priority: s.priority ?? "medium",
+        tags: s.tags,
+      }),
+    });
+    showNotice("ok", `已采纳草案并创建 Todo：${s.title}`);
+    await refreshCloudWorkspace();
+  };
+
+  const handleAnalyzeBug = async (bugId: string) => {
+    const pid = selectedProviderId || providers[0]?.id;
+    if (!conn.workspaceId || !pid) {
+      showNotice("error", "请先配置支持视觉的 AI Provider");
+      return;
+    }
+    try {
+      await apiRequest(conn, `/api/v1/workspaces/${conn.workspaceId}/bugs/${bugId}/analyze`, {
+        method: "POST",
+        body: JSON.stringify({ provider_id: pid }),
+      });
+      showNotice("ok", "多模态 Bug 分析完成，已生成验证优先 Todo 草案");
+      await refreshCloudWorkspace();
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "Bug 分析失败");
+    }
+  };
+
+  const handleAcceptBugDrafts = async (bugId: string) => {
+    if (!conn.workspaceId) return;
+    const res = await apiRequest<{ created_task_ids: string[] }>(
+      conn,
+      `/api/v1/workspaces/${conn.workspaceId}/bugs/${bugId}/accept-drafts`,
+      { method: "POST" },
+    );
+    showNotice("ok", `已采纳并创建 ${res.created_task_ids.length} 条带依赖关系的验证/修复 Todo`);
+    await refreshCloudWorkspace();
+  };
+
+  const handleCheckBugDuplicates = async (bugId: string) => {
+    if (!conn.workspaceId) return;
+    const res = await apiRequest<{ candidates: Array<{ bug_id: string; title: string; similarity_score: number; status: string }> }>(
+      conn,
+      `/api/v1/workspaces/${conn.workspaceId}/bugs/${bugId}/duplicates`,
+    );
+    setBugDuplicates((prev) => ({ ...prev, [bugId]: res.candidates }));
+    showNotice("info", `检测到 ${res.candidates.length} 条疑似重复 Bug 候选`);
+  };
+
+  const handleCreateFeedbackLink = async (projectId: string) => {
+    if (!conn.workspaceId) return;
+    const res = await apiRequest<{ public_path: string }>(
+      conn,
+      `/api/v1/workspaces/${conn.workspaceId}/projects/${projectId}/feedback-endpoint`,
+      { method: "POST", body: JSON.stringify({ enabled: true, daily_submission_limit: 50 }) },
+    );
+    const fullUrl = `${conn.backendUrl.replace(/\/+$/, "")}${res.public_path}`;
+    setFeedbackLinks((prev) => ({ ...prev, [projectId]: fullUrl }));
+    showNotice("ok", `公开反馈链接已创建：${fullUrl}`);
+  };
+
+  const handleCreateInvite = async () => {
+    if (!conn.workspaceId) return;
+    const res = await apiRequest<{ invite_token: string; expires_at: string }>(
+      conn,
+      `/api/v1/workspaces/${conn.workspaceId}/invitations`,
+      { method: "POST", body: JSON.stringify({ role: "developer", max_uses: 5, expires_in_hours: 72 }) },
+    );
+    setInviteOutput(`邀请码（Developer，最多 5 次，72h 有效）：${res.invite_token}`);
+  };
+
+  const handleExportBackup = async () => {
+    if (!conn.workspaceId) return;
+    const data = await apiRequest<Record<string, unknown>>(conn, `/api/v1/workspaces/${conn.workspaceId}/export`);
+    exportFile(`kumepo-backup-${conn.workspaceId}.json`, JSON.stringify(data, null, 2), "application/json");
+    showNotice("ok", "工作空间 JSON 备份已导出（不包含明文 API Key）");
+  };
 
   const handleBootstrapClaim = async () => {
     try {
@@ -598,7 +737,11 @@ export const App: React.FC = () => {
               kumepo<span className="dot">.</span>
             </div>
             <div style={{ fontSize: "0.73rem", color: "var(--km-text-secondary)" }}>
-              {conn.mode === "local" ? "Local Mode (Offline)" : "Self-Hosted Relay"}
+              {conn.mode === "local"
+                ? "Local Mode (Offline)"
+                : wsStatus === "connected"
+                  ? "Self-Hosted · WS 实时在线"
+                  : "Self-Hosted · HTTP 同步"}
             </div>
           </div>
         </div>
@@ -818,19 +961,47 @@ export const App: React.FC = () => {
                 <p style={{ color: "var(--km-text-secondary)" }}>收件箱空空如也。随时丢进来文字、语音转写、截图或链接。</p>
               </div>
             ) : (
-              items.map((item) => (
-                <div key={item.id} className="km-card" style={{ marginBottom: 12 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
-                    <span className="km-badge km-badge-yellow">
-                      {item.source_type} · {item.intent_kind}
-                    </span>
-                    <span style={{ fontSize: "0.8rem", color: "var(--km-text-muted)" }}>
-                      {new Date(item.created_at).toLocaleString()}
-                    </span>
+              items.map((item) => {
+                const draft = aiDraftByItem[item.id];
+                return (
+                  <div key={item.id} className="km-card" style={{ marginBottom: 12 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
+                      <span className="km-badge km-badge-yellow">
+                        {item.source_type} · {item.intent_kind}
+                      </span>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        {conn.mode === "self_hosted" && (
+                          <button className="km-btn km-btn-lavender" style={{ minHeight: 34, padding: "4px 12px" }} onClick={() => void handleOrganizeItem(item.id)}>
+                            <Sparkles size={14} /> AI 整理为 Todo 草案
+                          </button>
+                        )}
+                        <span style={{ fontSize: "0.8rem", color: "var(--km-text-muted)" }}>
+                          {new Date(item.created_at).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                    <p style={{ margin: "6px 0", whiteSpace: "pre-wrap" }}>{item.original_text}</p>
+                    {draft && (
+                      <div style={{ marginTop: 10, padding: 12, borderRadius: 16, background: "var(--km-bg-subtle)", border: "1.5px solid var(--km-border-default)" }}>
+                        <div style={{ fontWeight: 700, marginBottom: 6 }}>
+                          AI 草案摘要：{draft.summary} {draft.is_mock && <span className="km-badge km-badge-peach">MOCK_TEST</span>}
+                        </div>
+                        {draft.suggestions.map((s, idx) => (
+                          <div key={idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "6px 0", borderTop: "1px solid var(--km-border-default)" }}>
+                            <div>
+                              <strong>{s.title}</strong>
+                              <div style={{ fontSize: "0.8rem", color: "var(--km-text-secondary)" }}>{s.description}</div>
+                            </div>
+                            <button className="km-btn km-btn-green" style={{ minHeight: 34, padding: "4px 12px" }} onClick={() => void handleAcceptSuggestion(item.id, s)}>
+                              采纳创建 Todo
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <p style={{ margin: "6px 0", whiteSpace: "pre-wrap" }}>{item.original_text}</p>
-                </div>
-              ))
+                );
+              })
             )}
           </section>
         )}
@@ -935,10 +1106,22 @@ export const App: React.FC = () => {
             <div className="grid-2">
               {projects.map((p) => (
                 <div key={p.id} className="km-card">
-                  <h3 style={{ margin: "0 0 6px" }}>{p.name}</h3>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <h3 style={{ margin: "0 0 6px" }}>{p.name}</h3>
+                    {conn.mode === "self_hosted" && (
+                      <button className="km-btn" style={{ minHeight: 34, padding: "4px 10px" }} onClick={() => void handleCreateFeedbackLink(p.id)}>
+                        生成公开反馈页
+                      </button>
+                    )}
+                  </div>
                   <p style={{ margin: 0, color: "var(--km-text-secondary)", fontSize: "0.9rem" }}>
                     {p.description || "无描述"} · ID: <code>{p.id}</code>
                   </p>
+                  {feedbackLinks[p.id] && (
+                    <div style={{ marginTop: 8, fontSize: "0.82rem" }}>
+                      公开反馈地址：<code>{feedbackLinks[p.id]}</code>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -1134,11 +1317,31 @@ export const App: React.FC = () => {
             ) : (
               bugs.map((b) => (
                 <div key={b.id} className="km-card" style={{ marginBottom: 12 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
                     <strong>{b.title}</strong>
                     <span className="km-badge km-badge-peach">{b.status}</span>
                   </div>
                   <p style={{ color: "var(--km-text-secondary)", whiteSpace: "pre-wrap" }}>{b.description}</p>
+                  {conn.mode === "self_hosted" && (
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                      <button className="km-btn km-btn-lavender" style={{ minHeight: 36, padding: "4px 12px" }} onClick={() => void handleAnalyzeBug(b.id)}>
+                        多模态 AI 分析
+                      </button>
+                      {b.analysis_json && (
+                        <button className="km-btn km-btn-green" style={{ minHeight: 36, padding: "4px 12px" }} onClick={() => void handleAcceptBugDrafts(b.id)}>
+                          采纳验证优先 Todo 链
+                        </button>
+                      )}
+                      <button className="km-btn" style={{ minHeight: 36, padding: "4px 12px" }} onClick={() => void handleCheckBugDuplicates(b.id)}>
+                        检查重复候选
+                      </button>
+                    </div>
+                  )}
+                  {bugDuplicates[b.id] && bugDuplicates[b.id]!.length > 0 && (
+                    <div style={{ marginTop: 8, fontSize: "0.82rem", color: "var(--km-text-secondary)" }}>
+                      疑似重复：{bugDuplicates[b.id]!.map((d) => `${d.title} (${Math.round(d.similarity_score * 100)}%)`).join(" / ")}
+                    </div>
+                  )}
                 </div>
               ))
             )}
@@ -1186,7 +1389,22 @@ export const App: React.FC = () => {
               </div>
 
               <div className="km-card">
-                <h3 style={{ marginTop: 0 }}>Cloudflare Free Plan 配额估算</h3>
+                <h3 style={{ marginTop: 0 }}>Cloudflare Free Plan 配额估算 & 协作操作</h3>
+                {conn.mode === "self_hosted" && (
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+                    <button className="km-btn km-btn-lavender" onClick={() => void handleCreateInvite()}>
+                      生成团队邀请码
+                    </button>
+                    <button className="km-btn" onClick={() => void handleExportBackup()}>
+                      <Download size={15} /> 导出完整 JSON 备份
+                    </button>
+                  </div>
+                )}
+                {inviteOutput && (
+                  <div className="km-card km-card-compact" style={{ background: "var(--km-accent-yellow)", marginBottom: 10, fontSize: "0.84rem" }}>
+                    <code>{inviteOutput}</code>
+                  </div>
+                )}
                 <pre className="km-terminal">{JSON.stringify(usageSummary ?? { mode: conn.mode, free_tier: "Workers 100k/day, D1 5M reads / 100k writes" }, null, 2)}</pre>
               </div>
             </div>
@@ -1230,10 +1448,61 @@ export const App: React.FC = () => {
 
                 {providers.length > 0 && (
                   <div style={{ marginTop: 14 }}>
-                    <strong>已配置 Providers:</strong>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                      <strong>已配置 Providers ({providers.length})</strong>
+                      <button
+                        type="button"
+                        className="km-btn"
+                        style={{ minHeight: 34, padding: "4px 10px" }}
+                        onClick={async () => {
+                          if (!conn.workspaceId) return;
+                          try {
+                            const r = await apiRequest<{ rotated: number; target_version: string }>(
+                              conn,
+                              `/api/v1/workspaces/${conn.workspaceId}/providers/rotate-keys`,
+                              { method: "POST" },
+                            );
+                            showNotice("ok", `密钥轮换完成：已重加密 ${r.rotated} 条凭证至 ${r.target_version}`);
+                          } catch (err) {
+                            showNotice("error", err instanceof Error ? err.message : "密钥轮换失败");
+                          }
+                        }}
+                      >
+                        轮换加密主密钥
+                      </button>
+                    </div>
                     {providers.map((p) => (
-                      <div key={p.id} style={{ fontSize: "0.85rem", padding: "6px 0", borderBottom: "1px solid var(--km-border-default)" }}>
-                        {p.display_name} ({p.protocol}) · {p.default_model} · Key: <code>{p.key_hint ?? "none"}</code>
+                      <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: "0.85rem", padding: "6px 0", borderBottom: "1px solid var(--km-border-default)" }}>
+                        <div>
+                          <input
+                            type="radio"
+                            name="active_provider"
+                            checked={(selectedProviderId || providers[0]?.id) === p.id}
+                            onChange={() => setSelectedProviderId(p.id)}
+                            style={{ marginRight: 6 }}
+                          />
+                          {p.display_name} ({p.protocol}) · {p.default_model} · Key: <code>{p.key_hint ?? "none"}</code>
+                        </div>
+                        <button
+                          type="button"
+                          className="km-btn"
+                          style={{ minHeight: 32, padding: "2px 10px", fontSize: "0.78rem" }}
+                          onClick={async () => {
+                            if (!conn.workspaceId) return;
+                            try {
+                              const r = await apiRequest<{ ok: boolean; model_used: string }>(
+                                conn,
+                                `/api/v1/workspaces/${conn.workspaceId}/providers/${p.id}/test`,
+                                { method: "POST" },
+                              );
+                              showNotice("ok", `连通性测试成功：${r.model_used}`);
+                            } catch (err) {
+                              showNotice("error", err instanceof Error ? err.message : "连通性测试失败");
+                            }
+                          }}
+                        >
+                          测试连接
+                        </button>
                       </div>
                     ))}
                   </div>

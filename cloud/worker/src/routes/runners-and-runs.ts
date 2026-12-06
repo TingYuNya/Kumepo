@@ -1120,4 +1120,71 @@ runnerRoutes.post("/workspaces/:wsId/runs/:runId/cancel", async (c) => {
   });
 });
 
+/**
+ * POST /api/v1/workspaces/:wsId/runs/:runId/recover (Section 12.5)
+ * Explicit human recovery for `interrupted` or `recovery_required` runs (never blindly auto-retried).
+ */
+runnerRoutes.post("/workspaces/:wsId/runs/:runId/recover", async (c) => {
+  const wsId = c.req.param("wsId");
+  const runId = c.req.param("runId");
+  const perm = await requireWorkspacePermission(c, wsId, "agent.dispatch");
+  if (!perm.ok) return perm.response;
+
+  const body = (await c.req.json().catch(() => null)) as {
+    action?: "requeue" | "mark_failed" | "cancel";
+  } | null;
+
+  if (!body?.action || !["requeue", "mark_failed", "cancel"].includes(body.action)) {
+    return jsonError(c, 400, "INVALID_INPUT", "action must be 'requeue', 'mark_failed', or 'cancel'");
+  }
+
+  const run = await c.env.DB.prepare(
+    `SELECT id, status, lease_epoch FROM agent_runs WHERE id = ? AND workspace_id = ?`,
+  )
+    .bind(runId, wsId)
+    .first<{ id: string; status: AgentRunStatus; lease_epoch: number }>();
+
+  if (!run) return jsonError(c, 404, "NOT_FOUND", "Run not found");
+  if (run.status !== "interrupted" && run.status !== "recovery_required" && run.status !== "failed") {
+    return jsonError(
+      c,
+      409,
+      "NOT_RECOVERABLE_STATE",
+      `Run in state '${run.status}' does not require recovery`,
+    );
+  }
+
+  const now = nowIso();
+  const nextStatus =
+    body.action === "requeue" ? "queued" : body.action === "cancel" ? "canceled" : "failed";
+  const nextAttempt = body.action === "requeue" ? newId("att") : null;
+
+  await c.env.DB.prepare(
+    `UPDATE agent_runs
+     SET status = ?,
+         attempt_id = COALESCE(?, attempt_id),
+         lease_owner = NULL,
+         lease_token = NULL,
+         lease_expires_at = NULL,
+         finished_at = CASE WHEN ? IN ('canceled', 'failed') THEN ? ELSE NULL END,
+         updated_at = ?
+     WHERE id = ? AND workspace_id = ?`,
+  )
+    .bind(nextStatus, nextAttempt, nextStatus, now, now, runId, wsId)
+    .run();
+
+  await writeAuditLog(c.env, {
+    workspaceId: wsId,
+    actorType: "user",
+    actorId: perm.user.user_id,
+    action: `run.recover.${body.action}`,
+    resourceType: "agent_run",
+    resourceId: runId,
+    result: "ok",
+    requestId: c.get("requestId"),
+  });
+
+  return c.json({ id: runId, status: nextStatus, attempt_id: nextAttempt });
+});
+
 export { runnerRoutes };

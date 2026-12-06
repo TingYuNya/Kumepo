@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="Kumepo — Little ideas, big adventures.">
+  <title>Kumepo — AI Inspiration, Local-First Todo &amp; Remote Coding Agent Platform</title>
+  <!-- Warm Cream Rounded Canvas -->
+  <rect x="12" y="12" width="1176" height="336" rx="36" fill="#FFF9F1" stroke="#E2D6F3" stroke-width="4"/>
+
+  <!-- Subtle Macaron Decorative Dots (Restrained, Flat 2D) -->
+  <circle cx="96" cy="72" r="14" fill="#F7E5A5" opacity="0.85"/>
+  <circle cx="1116" cy="76" r="18" fill="#A8D5EF" opacity="0.7"/>
+  <circle cx="1078" cy="296" r="12" fill="#BDE5C9" opacity="0.9"/>
+  <circle cx="1128" cy="264" r="9" fill="#F5C7B3" opacity="0.9"/>
+
+  <!-- Left Showcase Card containing Original Pepo Mascot -->
+  <g transform="translate(86, 62)">
+    <!-- Tactile shadow lip -->
+    <rect x="0" y="8" width="236" height="236" rx="34" fill="#DDD2EC"/>
+    <rect x="0" y="0" width="236" height="236" rx="34" fill="#FFFFFF" stroke="#E9E2EE" stroke-width="3"/>
+
+    <!-- Pepo Original 2D Abstract Bear (Scaled 1.7x inside card) -->
+    <g transform="translate(16, 16) scale(1.7)">
+      <!-- Ears -->
+      <circle cx="34" cy="33" r="12" fill="#F5E6D3" stroke="#2E2B39" stroke-width="2.6"/>
+      <circle cx="86" cy="33" r="12" fill="#F5E6D3" stroke="#2E2B39" stroke-width="2.6"/>
+      <circle cx="34" cy="33" r="6" fill="#F5C7B3"/>
+      <circle cx="86" cy="33" r="6" fill="#F5C7B3"/>
+      <!-- Mochi Body -->
+      <path d="M35 79 C32 95 38 106 60 106 C82 106 88 95 85 79 C81 70 39 70 35 79 Z"
+        fill="#F5E6D3" stroke="#2E2B39" stroke-width="2.6" stroke-linejoin="round"/>
+      <!-- Stubby Paws -->
+      <ellipse cx="37" cy="86" rx="7.5" ry="6" fill="#F5E6D3" stroke="#2E2B39" stroke-width="2.4"/>
+      <ellipse cx="83" cy="86" rx="7.5" ry="6" fill="#F5E6D3" stroke="#2E2B39" stroke-width="2.4"/>
+      <!-- Squishy Head -->
+      <rect x="26" y="29" width="68" height="54" rx="27" fill="#F5E6D3" stroke="#2E2B39" stroke-width="2.6"/>
+      <!-- Snout -->
+      <ellipse cx="60" cy="64" rx="13" ry="9.5" fill="#FFFDF9" stroke="#2E2B39" stroke-width="2"/>
+      <ellipse cx="60" cy="60.5" rx="4.2" ry="2.8" fill="#2E2B39"/>
+      <path d="M56.5 66.5 Q60 69.5 63.5 66.5" fill="none" stroke="#2E2B39" stroke-width="2" stroke-linecap="round"/>
+      <!-- Blush -->
+      <ellipse cx="38" cy="63" rx="5.5" ry="3.2" fill="#F5C7B3" opacity="0.85"/>
+      <ellipse cx="82" cy="63" rx="5.5" ry="3.2" fill="#F5C7B3" opacity="0.85"/>
+      <!-- Bean Eyes -->
+      <circle cx="47" cy="56" r="3.4" fill="#2E2B39"/>
+      <circle cx="73" cy="56" r="3.4" fill="#2E2B39"/>
+      <!-- Celebration Sparkle Star -->
+      <path d="M97 53 L100.2 60.2 L108 61 L102 66.2 L103.8 73.8 L97 69.8 L90.2 73.8 L92 66.2 L86 61 L93.8 60.2 Z"
+        fill="#F7E5A5" stroke="#2E2B39" stroke-width="2" stroke-linejoin="round"/>
+      <!-- Lavender Scarf -->
+      <path d="M40 77 Q60 85 80 77 L78 85 Q60 92 42 85 Z" fill="#B7A5ED" stroke="#2E2B39" stroke-width="2"/>
+    </g>
+  </g>
+
+  <!-- Right Brand Typography & Feature Pills -->
+  <g transform="translate(370, 74)">
+    <!-- Wordmark -->
+    <text x="0" y="64" font-family="'Fredoka', 'Nunito', 'PingFang SC', ui-rounded, system-ui, sans-serif" font-size="76" font-weight="800" fill="#2E2B39" letter-spacing="-2">kumepo<tspan fill="#6B50B0">.</tspan></text>
+
+    <!-- Slogans -->
+    <text x="2" y="106" font-family="'Nunito', 'PingFang SC', ui-rounded, system-ui, sans-serif" font-size="22" font-weight="700" fill="#5D586C">Little ideas, big adventures.  ·  让每一个小小的灵感，都有发生的可能。</text>
+
+    <!-- Subtitle -->
+    <text x="2" y="142" font-family="'Nunito', 'PingFang SC', ui-rounded, system-ui, sans-serif" font-size="16" font-weight="600" fill="#787289">Local-First Todo · Multimodal Bug Triage · Remote Coding Agent Collaboration on Cloudflare Free Plan</text>
+
+    <!-- Tactile Macaron Feature Pills Row 1 -->
+    <g transform="translate(0, 168)">
+      <!-- Pill 1: Cloudflare Free -->
+      <rect x="0" y="4" width="232" height="38" rx="19" fill="#927CD8"/>
+      <rect x="0" y="0" width="232" height="38" rx="19" fill="#B7A5ED"/>
+      <text x="116" y="24" text-anchor="middle" font-family="ui-rounded, system-ui, sans-serif" font-size="14" font-weight="800" fill="#251C3A">☁️ Cloudflare Free ($0/mo)</text>
+
+      <!-- Pill 2: Local Runner -->
+      <rect x="246" y="4" width="234" height="38" rx="19" fill="#85C49A"/>
+      <rect x="246" y="0" width="234" height="38" rx="19" fill="#BDE5C9"/>
+      <text x="363" y="24" text-anchor="middle" font-family="ui-rounded, system-ui, sans-serif" font-size="14" font-weight="800" fill="#1C5A34">💻 ACP · Codex · Claude Runner</text>
+
+      <!-- Pill 3: Offline ASR -->
+      <rect x="494" y="4" width="224" height="38" rx="19" fill="#DC9B7F"/>
+      <rect x="494" y="0" width="224" height="38" rx="19" fill="#F5C7B3"/>
+      <text x="606" y="24" text-anchor="middle" font-family="ui-rounded, system-ui, sans-serif" font-size="14" font-weight="800" fill="#79351D">🎙️ On-Device Offline ASR</text>
+    </g>
+
+    <!-- Tactile Macaron Feature Pills Row 2 -->
+    <g transform="translate(0, 220)">
+      <!-- Pill 4: Predictive Back -->
+      <rect x="0" y="4" width="254" height="38" rx="19" fill="#76B4D8"/>
+      <rect x="0" y="0" width="254" height="38" rx="19" fill="#A8D5EF"/>
+      <text x="127" y="24" text-anchor="middle" font-family="ui-rounded, system-ui, sans-serif" font-size="14" font-weight="800" fill="#1C4F6E">📱 Android Predictive Back + Fold</text>
+
+      <!-- Pill 5: Bug Triage -->
+      <rect x="268" y="4" width="228" height="38" rx="19" fill="#D9BF66"/>
+      <rect x="268" y="0" width="228" height="38" rx="19" fill="#F7E5A5"/>
+      <text x="382" y="24" text-anchor="middle" font-family="ui-rounded, system-ui, sans-serif" font-size="14" font-weight="800" fill="#664E09">🪲 Screenshot Bug → Todo DAG</text>
+
+      <!-- Pill 6: PolyForm -->
+      <rect x="510" y="4" width="208" height="38" rx="19" fill="#D6CAE0"/>
+      <rect x="510" y="0" width="208" height="38" rx="19" fill="#FFFFFF" stroke="#E9E2EE" stroke-width="2"/>
+      <text x="614" y="24" text-anchor="middle" font-family="ui-rounded, system-ui, sans-serif" font-size="14" font-weight="800" fill="#2E2B39">📜 PolyForm Noncommercial</text>
+    </g>
+  </g>
+</svg>

@@ -339,6 +339,102 @@ aiAndBugRoutes.delete("/workspaces/:wsId/providers/:providerId", async (c) => {
 });
 
 /**
+ * POST /api/v1/workspaces/:wsId/providers/rotate-keys (Section 7.2)
+ * Re-encrypts stored provider credentials from KUMEPO_MASTER_KEY_PREVIOUS -> KUMEPO_MASTER_KEY
+ * with fresh 96-bit nonces and updated key_version + AAD.
+ */
+aiAndBugRoutes.post("/workspaces/:wsId/providers/rotate-keys", async (c) => {
+  const wsId = c.req.param("wsId");
+  const perm = await requireWorkspacePermission(c, wsId, "providers.manage");
+  if (!perm.ok) return perm.response;
+
+  const currentMaster = c.env.KUMEPO_MASTER_KEY;
+  const previousMaster = c.env.KUMEPO_MASTER_KEY_PREVIOUS;
+  const targetVersion = c.env.KUMEPO_KEY_VERSION ?? "v1";
+
+  if (!currentMaster) {
+    return jsonError(c, 503, "MASTER_KEY_NOT_CONFIGURED", "KUMEPO_MASTER_KEY is required");
+  }
+
+  const rows = await c.env.DB.prepare(
+    `SELECT pc.provider_id, pc.ciphertext_b64, pc.nonce_b64, pc.key_version, pc.aad, pc.key_hint
+     FROM provider_credentials pc
+     JOIN providers p ON p.id = pc.provider_id
+     WHERE p.workspace_id = ? AND pc.key_version <> ?`,
+  )
+    .bind(wsId, targetVersion)
+    .all<{
+      provider_id: string;
+      ciphertext_b64: string;
+      nonce_b64: string;
+      key_version: string;
+      aad: string;
+      key_hint: string;
+    }>();
+
+  let rotated = 0;
+  let failed = 0;
+  const now = nowIso();
+  const instanceId = getInstanceId(c.env);
+
+  for (const row of rows.results) {
+    try {
+      const decryptKey = previousMaster ?? currentMaster;
+      const oldAad = buildCredentialAad({
+        instanceId,
+        workspaceId: wsId,
+        providerId: row.provider_id,
+        keyVersion: row.key_version,
+      });
+      const plaintext = await decryptProviderSecret({
+        encrypted: row,
+        masterKeyB64: decryptKey,
+        expectedAad: oldAad,
+      });
+      const reEncrypted = await encryptProviderSecret({
+        plaintextKey: plaintext,
+        masterKeyB64: currentMaster,
+        keyVersion: targetVersion,
+        instanceId,
+        workspaceId: wsId,
+        providerId: row.provider_id,
+      });
+      await c.env.DB.prepare(
+        `UPDATE provider_credentials
+         SET ciphertext_b64 = ?, nonce_b64 = ?, key_version = ?, aad = ?, updated_at = ?
+         WHERE provider_id = ?`,
+      )
+        .bind(
+          reEncrypted.ciphertext_b64,
+          reEncrypted.nonce_b64,
+          reEncrypted.key_version,
+          reEncrypted.aad,
+          now,
+          row.provider_id,
+        )
+        .run();
+      rotated += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+
+  await writeAuditLog(c.env, {
+    workspaceId: wsId,
+    actorType: "user",
+    actorId: perm.user.user_id,
+    action: "provider.rotate_keys",
+    resourceType: "workspace",
+    resourceId: wsId,
+    result: failed === 0 ? "ok" : "error",
+    metadata: { target_version: targetVersion, rotated, failed },
+    requestId: c.get("requestId"),
+  });
+
+  return c.json({ ok: failed === 0, target_version: targetVersion, rotated, failed });
+});
+
+/**
  * POST /api/v1/workspaces/:wsId/providers/:providerId/test
  */
 aiAndBugRoutes.post("/workspaces/:wsId/providers/:providerId/test", async (c) => {
@@ -850,6 +946,83 @@ aiAndBugRoutes.post("/workspaces/:wsId/bugs/:bugId/evidence", async (c) => {
   ]);
 
   return c.json({ id: evId, bug_id: bugId, status: body.verified_outcome }, 201);
+});
+
+/**
+ * GET /api/v1/workspaces/:wsId/bugs/:bugId/duplicates (Section 10.3)
+ * Generates ranked duplicate candidates using lexical token + CJK bigram Jaccard similarity.
+ * Never auto-merges or deletes original reports without maintainer action.
+ */
+aiAndBugRoutes.get("/workspaces/:wsId/bugs/:bugId/duplicates", async (c) => {
+  const wsId = c.req.param("wsId");
+  const bugId = c.req.param("bugId");
+  const perm = await requireWorkspacePermission(c, wsId, "tasks.read");
+  if (!perm.ok) return perm.response;
+
+  const target = await c.env.DB.prepare(
+    `SELECT id, project_id, title, description, app_version FROM bug_reports WHERE id = ? AND workspace_id = ?`,
+  )
+    .bind(bugId, wsId)
+    .first<{ id: string; project_id: string | null; title: string; description: string; app_version: string | null }>();
+
+  if (!target) return jsonError(c, 404, "NOT_FOUND", "Bug report not found");
+
+  const others = await c.env.DB.prepare(
+    `SELECT id, project_id, title, description, app_version, status, created_at
+     FROM bug_reports
+     WHERE workspace_id = ? AND id <> ? AND status NOT IN ('invalid')
+     ORDER BY created_at DESC LIMIT 100`,
+  )
+    .bind(wsId, bugId)
+    .all<{
+      id: string;
+      project_id: string | null;
+      title: string;
+      description: string;
+      app_version: string | null;
+      status: string;
+      created_at: string;
+    }>();
+
+  const tokenize = (text: string): Set<string> => {
+    const cleaned = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const out = new Set<string>();
+    for (const word of cleaned.split(/\s+/)) {
+      if (word.length >= 2) out.add(word);
+      // CJK character bigrams for accurate Chinese symptom matching
+      const cjk = word.match(/[\u4e00-\u9fff]+/g)?.join("") ?? "";
+      for (let i = 0; i < cjk.length - 1; i++) {
+        out.add(cjk.slice(i, i + 2));
+      }
+    }
+    return out;
+  };
+
+  const targetTokens = tokenize(`${target.title} ${target.description}`);
+  const candidates = others.results
+    .map((o) => {
+      const oTokens = tokenize(`${o.title} ${o.description}`);
+      let intersection = 0;
+      for (const tok of targetTokens) {
+        if (oTokens.has(tok)) intersection += 1;
+      }
+      const union = targetTokens.size + oTokens.size - intersection;
+      let score = union > 0 ? intersection / union : 0;
+      if (target.project_id && o.project_id === target.project_id) score = Math.min(1, score + 0.08);
+      if (target.app_version && o.app_version === target.app_version) score = Math.min(1, score + 0.05);
+      return {
+        bug_id: o.id,
+        title: o.title,
+        status: o.status,
+        similarity_score: Number(score.toFixed(3)),
+        created_at: o.created_at,
+      };
+    })
+    .filter((cnd) => cnd.similarity_score >= 0.2)
+    .sort((a, b) => b.similarity_score - a.similarity_score)
+    .slice(0, 8);
+
+  return c.json({ bug_id: bugId, candidates });
 });
 
 aiAndBugRoutes.patch("/workspaces/:wsId/bugs/:bugId", async (c) => {

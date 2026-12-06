@@ -357,4 +357,80 @@ describe("Kumepo Cloudflare Worker Full-Stack Integration Tests (Real SQLite D1)
     expect(restored.status).toBe(200);
     expect(restored.json.restored_records).toBeGreaterThanOrEqual(4);
   });
+
+  it("serves OpenAPI 3.1 contract, rotates AES-256-GCM provider keys cleanly, and ranks duplicate bug candidates", async () => {
+    // 1. OpenAPI 3.1.0 endpoint
+    const oa = await req("/api/v1/openapi.json");
+    expect(oa.status).toBe(200);
+    expect(oa.json.openapi).toBe("3.1.0");
+    expect(oa.json.paths["/api/v1/sync/push"]).toBeDefined();
+
+    // 2. Bootstrap Owner + store encrypted provider under key_version v1
+    const claim = await req("/api/v1/setup/claim", {
+      method: "POST",
+      body: JSON.stringify({ bootstrap_token: env.KUMEPO_BOOTSTRAP_TOKEN, display_name: "Key Owner" }),
+    });
+    const token = claim.json.access_token as string;
+    const wsId = claim.json.workspace.id as string;
+
+    const prv = await req(
+      `/api/v1/workspaces/${wsId}/providers`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          display_name: "OpenAI Rotatable",
+          protocol: "openai_chat",
+          credential_location: "cloud_gateway",
+          base_url: "https://api.openai.com/v1",
+          api_key: "sk-rotate-me-secret-12345",
+          default_model: "gpt-4o-mini",
+        }),
+      },
+      token,
+    );
+    expect(prv.status).toBe(201);
+
+    // 3. Rotate master key v1 -> v2
+    env.KUMEPO_MASTER_KEY_PREVIOUS = env.KUMEPO_MASTER_KEY;
+    env.KUMEPO_MASTER_KEY = crypto.randomBytes(32).toString("base64");
+    env.KUMEPO_KEY_VERSION = "v2";
+
+    const rot = await req(
+      `/api/v1/workspaces/${wsId}/providers/rotate-keys`,
+      { method: "POST" },
+      token,
+    );
+    expect(rot.status).toBe(200);
+    expect(rot.json.rotated).toBe(1);
+    expect(rot.json.target_version).toBe("v2");
+
+    // 4. Bug duplicate candidate detection (Chinese symptom bigrams)
+    const b1 = await req(
+      `/api/v1/workspaces/${wsId}/bugs`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          title: "折叠屏展开后底部按钮遮挡输入框",
+          description: "在展开态打开键盘时底部按钮挡住了输入框无法输入",
+        }),
+      },
+      token,
+    );
+    const b2 = await req(
+      `/api/v1/workspaces/${wsId}/bugs`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          title: "折叠屏展开以后按钮挡住输入框",
+          description: "展开后输入框被底部按钮遮挡",
+        }),
+      },
+      token,
+    );
+    const dupes = await req(`/api/v1/workspaces/${wsId}/bugs/${b2.json.id}/duplicates`, {}, token);
+    expect(dupes.status).toBe(200);
+    expect(dupes.json.candidates.length).toBeGreaterThanOrEqual(1);
+    expect(dupes.json.candidates[0].bug_id).toBe(b1.json.id);
+    expect(dupes.json.candidates[0].similarity_score).toBeGreaterThanOrEqual(0.3);
+  });
 });

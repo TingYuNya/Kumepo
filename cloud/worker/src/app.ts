@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { KUMEPO_BRAND } from "@kumepo/design-system";
 import { sha256Hex } from "./auth.js";
 import { jsonError, newId, nowIso, type WorkerEnv, type WorkerVariables } from "./env.js";
+import { buildOpenApiSpec } from "./openapi.js";
 import { aiAndBugRoutes } from "./routes/ai-and-bugs.js";
 import { attachmentRoutes } from "./routes/attachments.js";
 import { authRoutes } from "./routes/auth.js";
@@ -49,6 +50,11 @@ export function createWorkerApp() {
   });
 
   app.get("/api/v1/health", (c) => c.redirect("/health", 307));
+
+  app.get("/api/v1/openapi.json", (c) => {
+    const serverUrl = (c.env.KUMEPO_PUBLIC_URL ?? new URL(c.req.url).origin).replace(/\/+$/, "");
+    return c.json(buildOpenApiSpec(serverUrl));
+  });
 
   app.get("/api/v1/capabilities", async (c) => {
     const initialized = await c.env.DB.prepare(

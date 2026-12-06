@@ -3,6 +3,7 @@ package app.kumepo.mobile
 import app.kumepo.mobile.asr.PcmWavRecorder
 import app.kumepo.mobile.asr.WhisperModelManager
 import app.kumepo.mobile.asr.decodeWav16kToFloatArray
+import app.kumepo.mobile.media.ImageSanitizer
 import app.kumepo.mobile.system.OemAssistantRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,5 +39,15 @@ class KumepoAndroidUnitTest {
     fun oemAssistantAdaptersReportHonestFallbackStatus() {
         assertEquals(4, OemAssistantRegistry.adapters.size)
         assertTrue(OemAssistantRegistry.adapters.all { it.fallbackNote.isNotBlank() })
+    }
+
+    @Test
+    fun imageSanitizerDownscalesFoldableScreenshotsProportionally() {
+        val (w, h) = ImageSanitizer.computeTargetDimensions(2560, 2240, maxDimension = 1280)
+        assertEquals(1280, w)
+        assertEquals(1120, h)
+        val (smallW, smallH) = ImageSanitizer.computeTargetDimensions(640, 480, maxDimension = 1280)
+        assertEquals(640, smallW)
+        assertEquals(480, smallH)
     }
 }
