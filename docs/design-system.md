@@ -1,9 +1,10 @@
-# Kumepo Design System — v4 "Warm Macaron Stationery" (Zero Purple / Zero Blue)
+# Kumepo Design System — v6 "Warm Apricot-Coral & Honey Macaron"
 
 > Source of truth: [`packages/design-system/src/index.ts`](../packages/design-system/src/index.ts) (TS tokens),
 > mirrored in [`styles.css`](../packages/design-system/src/styles.css), Android
-> [`KumepoTheme.kt`](../apps/android/app/src/main/java/app/kumepo/mobile/ui/theme/KumepoTheme.kt) and the Pepo mark in
-> [`PepoMascot.kt`](../apps/android/app/src/main/java/app/kumepo/mobile/ui/mascot/PepoMascot.kt) / `packages/mascot`.
+> [`KumepoTheme.kt`](../apps/android/app/src/main/java/app/kumepo/mobile/ui/theme/KumepoTheme.kt), iOS
+> [`KumepoTheme.swift`](../apps/ios/Sources/KumepoApp/KumepoTheme.swift), and Pepo v6 flat-vector SVG assets in
+> [`packages/mascot`](../packages/mascot).
 
 ## 1. Who we design for
 
@@ -11,84 +12,54 @@ From `docs/product-spec.md` §1.1, in order of frequency:
 
 | Audience | What they do most | What the UI must optimise |
 |---|---|---|
-| Everyday users | Add, reschedule and tick off todos; capture an idea in seconds | One-tap capture, inline editing, no jargon, fast scanning |
-| Indie developers | Turn a voice note / screenshot into a task, dispatch it to an Agent on their own PC, approve tool calls from the phone | Trustworthy status, readable diffs/logs, clear Approve / Deny |
-| Remote dev teams | Shared workspace, runners, approvals, bug triage (mostly Web) | Density, keyboard use, stable tables |
+| Everyday users | Add, reschedule and tick off todos; capture an idea in seconds | One-tap capture, inline editing, generous readable sizing, zero jargon |
+| Indie developers | Turn a voice note / screenshot into a task, dispatch it to an Agent on their own PC, approve tool calls from the phone | Trustworthy real-time status, readable dark monospace diffs/logs, clear Approve / Deny |
+| Remote dev teams | Shared workspace, runners, approvals, bug triage (mostly Web) | Crisp scanability, keyboard shortcuts, stable tables |
 | Privacy-sensitive users | Local-only mode | Always say where data lives (本机 / 你的 D1) |
 
-The app is a **tool people open many times a day**, so the visual language must stay calm and get out of the way.
-Personality is limited to the `kumepo.` wordmark, one accent colour and a small Pepo mark.
+## 2. Visual Direction (v6)
 
-## 2. Why v3 replaces the macaron / Duolingo look
-
-User feedback (2026-12-07): "不要那么卡通化，一定要实际可用". Earlier versions used five pastel accents on one screen,
-2px borders, 20–28px radii, a 3D button lip on many controls and a large illustrated bear, which competed with content
-and made states hard to read. v3 keeps every requirement of spec §16 but changes how they are expressed:
-
-| Spec §16 item | v3 implementation | Note |
-|---|---|---|
-| Rounded, light, restrained | 12px grouped surfaces, 10px controls, 6px badges | radii reduced from 24/20 |
-| Duolingo-style press feedback | 0.97 scale + darker fill on press (90ms), disabled with Reduce Motion | tactile but no 3D lip |
-| Original abstract bear | Pepo v3 single-colour line mark; corner dot reflects real state only | used in header, empty states, app icon |
-| Macaron palette | Neutral greys + one indigo-violet accent; semantic tints only for state | old values preserved in git history |
-| Pro Diff / log surfaces | Always-dark monospace code block, fixed diff colours | readable in both themes |
-| No glassmorphism / gradients | None used | — |
+Iterated directly with user design reviews:
+- **Strictly Zero Purple, Zero Blue, Zero Green UI**: Warm bakery macaron palette anchored on **Apricot Coral / Terracotta Peach** (`#C24A2B` / `#E46442` light, `#FF9470` dark), **Almond Milk Cream** (`#FFFBF6`), **Meringue White** (`#FFFFFF`), **Espresso Ink** (`#2B221E`), and **Dark Roast Cocoa** (`#171412` / `#26211D`).
+- **Duolingo-Inspired Tactile Geometry**: Top vibrant unit banner with 4dp solid lip and right-side quick voice action, Pepo speech bubble card, 2dp bordered tactile cards & buttons with 3–4dp 3D bottom lip that depresses cleanly on press (disabled automatically under Reduce Motion), circular 3D `+` FAB, and chunky bordered active dock item.
+- **Enlarged Accessible Scale**: Comfortable 16px+ base body text, 52dp+ primary buttons, 52dp quick-add inputs, and generous touch targets on both Android and Web.
+- **Original Flat-Vector Pepo v6 Mascot & App Icon**: Replaces early monochrome wireframe art with a warm flat-vector Honey-Caramel Mochi Bear across all 8 truthful runtime states (`idle`, `recording`, `organizing`, `coding`, `verifying`, `approval`, `celebrating`, `offline`) plus standalone SVG files under `packages/mascot/assets/` and a matching Apricot-Coral App Icon (`kumepo-app-icon.svg` + Android Adaptive Icon).
 
 ## 3. Tokens
 
-### Colour (light / dark — strictly zero purple and zero blue)
+### Colour (Light / Dark — Zero Purple · Zero Blue · Zero Green)
 
 | Role | Light | Dark | Usage |
 |---|---|---|---|
-| canvas `bgBase` | `#FBF7F2` | `#171412` | Almond cream / dark roast cocoa canvas |
-| surface `surfaceCard` | `#FFFFFF` | `#231F1C` | Meringue white / warm mocha surfaces |
-| muted `bgSubtle` | `#F3ECE3` | `#1F1B18` / `#2C2723` | Warm oat inputs, segmented track |
-| hairline `borderDefault` | `#E9E0D6` | `#342E29` | Biscuit 1px separators & borders |
-| ink `textPrimary` | `#2C2420` | `#F5EFEA` | Espresso / warm cream ink (≥ 13:1) |
-| ink secondary | `#665B54` | `#B6AAA0` | Roasted chestnut / warm oat (≥ 5.5:1) |
-| ink tertiary | `#9A8E86` | `#84786F` | Latte placeholders, timestamps |
-| accent `brandStrong` | `#367452` | `#7CC498` | Pistachio matcha primary buttons & selection (≥ 4.5:1) |
-| accent soft `brandPrimary` | `#E5F2E8` | `#1E3125` | Pistachio nav pill, tonal buttons |
-| success / warning / danger / info | `#276B45` / `#B45032` / `#C44556` / `#7C5836` | `#7FD09E` / `#F4A488` / `#EE7A89` / `#DEB996` | Mint / Peach / Strawberry / Caramel macaron states |
+| Canvas `bgBase` | `#FFFBF6` | `#171412` | Almond milk cream / dark roast cocoa canvas |
+| Surface `surfaceCard` | `#FFFFFF` | `#26211D` | Meringue white / warm dark mocha surfaces |
+| Muted `bgSubtle` | `#F6EFE7` | `#211D19` / `#312B26` | Warm oat inputs, segmented tracks, secondary surfaces |
+| Border `borderDefault` | `#E7DDD2` | `#3D352E` | Warm biscuit 2px/1.5px tactile card & control borders |
+| Ink `textPrimary` | `#2B221E` | `#F8F1EA` | Espresso / warm cream ink (≥ 14:1) |
+| Ink secondary `textSecondary` | `#665850` | `#BEB1A6` | Roasted chestnut / warm oat (≥ 5.5:1) |
+| Ink muted `textMuted` | `#918278` | `#8F8277` | Latte placeholders, timestamps |
+| Primary `brandStrong` | `#C24A2B` | `#FF9470` | Terracotta apricot primary CTAs & selection (WCAG AA ≥ 4.5:1) |
+| Unit Banner `bannerSurface` | `#E46442` (`#BE492B` lip) | `#9C3E24` (`#702A17` lip) | Top Today/Section banner |
+| Accent Soft `brandPrimary` | `#FFF0E7` | `#3A231A` | Apricot milk active pills, tonal buttons |
+| Semantic Warm Accents | Honey `#FFF6D4`/`#8A5E00` · Peach `#FFECE2`/`#C24A2B` · Rose `#FFEAF0`/`#C93852` · Caramel `#F6ECE2`/`#7C5432` | Dark warm cocoa equivalents | Completion/warning/danger/info states without green/blue/purple |
 
-Rules: never use more than one accent hue for decoration on a screen; colour never carries meaning alone (badges always
-have text, priority rings are paired with "高/中/低优先级" labels, overdue dates say "已逾期").
+Rules: colour never carries meaning alone (badges always include text, priority rings pair with "高/中/低优先级", overdue dates say "已逾期").
 
-### Type
+### Type, Spacing, Radii, Motion
 
-System sans (PingFang / HarmonyOS Sans / MiSans / Microsoft YaHei UI / Inter). Scale 12 / 13 / 15 / 16 / 17 / 22 / 28;
-weights 400 body, 500 labels, 600 titles. No 800 weights, no display fonts.
+- **Type**: System rounded/clean sans (PingFang / HarmonyOS Sans / MiSans / Microsoft YaHei UI / Inter). Web base `16px`; Android Display `30sp`, Title `20–24sp`, Body `17sp`, Label `15–16sp`.
+- **Radii**: Cards `18–20dp/px`, buttons & chips `14–16dp/px`, unit banner `22dp`, pills `999px`.
+- **Motion**: Tactile 3–4dp press depression (90ms spring/ease) and smooth modal transitions; collapses cleanly when Reduce Motion is enabled (Android setting + `prefers-reduced-motion`).
+- **Professional Surfaces**: Agent diffs and execution logs always render in high-contrast dark espresso-charcoal monospace blocks (`#1A1614`), never obscured by decoration.
 
-### Spacing, radii, motion
+## 4. Exported SVG Mascot & Icon Assets
 
-Spacing 4 / 8 / 12 / 16 / 24 / 32. Radii 6 / 8 / 10 / 12 / 16. Motion 90ms press, 160–220ms fades/slides, standard
-easing; everything collapses under Reduce Motion (Android setting + `prefers-reduced-motion`). Touch targets ≥ 48dp
-Android (task checkbox hit area 44dp inside a 48dp row), ≥ 40px Web.
+All standalone SVG files live in [`packages/mascot/assets/`](../packages/mascot/assets/):
+- `kumepo-app-icon.svg` — Apricot-Coral squircle tile + Almond-Cream Pepo close-up face (mirrored in Android `ic_launcher_foreground.xml` and Web/Feedback `public/favicon.svg`)
+- `pepo-idle.svg`, `pepo-recording.svg`, `pepo-organizing.svg`, `pepo-coding.svg`, `pepo-verifying.svg`, `pepo-approval.svg`, `pepo-celebrating.svg`, `pepo-offline.svg`
+- `pepo-dark.svg`, `pepo-monochrome.svg`
 
-## 4. Components (Android names; Web equivalents in `apps/web/src/components`)
+## 5. Information Architecture (Android & Web)
 
-- `ListGroup` + `GroupDivider` — the default container; rows separated by hairlines instead of floating cards.
-- `TaskRow` — priority-ring checkbox, title, one-line note, meta (date / overdue / priority / 进行中).
-- `QuickAddRow` — inline add, Enter to save.
-- `KumepoButton` — Primary / Secondary / Tonal / Ghost / Danger, compact size.
-- `KumepoChip`, `SegmentedControl`, `StatusBadge(Tone)`, `SectionHeader`, `PageHeader`, `ListRow`, `CodeBlock`.
-- `EmptyState` — 44dp Pepo mark + one title + one sentence + optional action.
-- `TaskEditorSheet` / `TaskDetailPane` — same editor body as a Material3 bottom sheet (phones, predictive back) or inline
-  pane (≥ 600dp widths, foldables unfolded).
-
-## 5. Information architecture (Android)
-
-Bottom bar: **今天 · 任务 · 收件箱 · Agent · 设置**, plus a 记录 FAB on the first three tabs (spec §4 allows customising the
-bar for Agent users; the FAB keeps capture one tap away). Expanded widths use a NavigationRail and list + detail panes.
-
-- 今天: date · workspace, progress line, live Agent strip (only when real runs/approvals exist), quick add,
-  已逾期 (with "全部移到今天"), 今天, 已完成 (collapsible). Undo snackbar for complete / delete.
-- 任务: search, smart filters (全部 / 7 天内 / 无日期 / 已逾期 / 已完成) with counts, date-bucketed groups.
-- 收件箱: raw captures (text / voice / screenshot) with kind badge, ASR status, thumbnail, 转为待办, delete + undo.
-- 记录: one surface for text, real 16 kHz voice recording (permission, level meter, timer, confirm-on-back), screenshot
-  (EXIF stripped, ≤ 512 KB WebP), clipboard; draft auto-persisted.
-- Agent: real client of the user's relay — runners, runs, pending approvals (允许一次 / 本会话允许 / 拒绝), run detail
-  with diff summary and event log, dispatch sheet. Not connected → honest setup guide. Polls every 15s.
-- 设置: theme (system / light / dark, persisted), compact list, reduce motion, self-hosted connection (URL + tokens
-  encrypted with Android Keystore, workspace picker, import local tasks), sync status, ASR model status, OEM assistant
-  status, sample data (clearly titled "示例 ·"), about.
+Android bottom dock: **今天 · 任务 · 收件箱 · Agent · 设置**, plus a circular 3D `+` FAB on the first three tabs. Expanded widths (≥ 600dp, foldables unfolded) switch to a `NavigationRail` + two-pane list/detail workspace.
+Web desktop sidebar: **今天 · 收件箱 · 任务 · 项目 · Agent Hub · Bug 中心 · 工作空间 · 设置**, anchored by the `kumepo.` wordmark with the new App Icon and `+ 快速记录` CTA.

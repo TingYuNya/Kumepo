@@ -1,5 +1,5 @@
 import React from "react";
-import { renderPepoSvg, type PepoState, type PepoVariant } from "@kumepo/mascot";
+import { renderKumepoAppIconSvg, renderPepoSvg, type PepoState, type PepoVariant } from "@kumepo/mascot";
 
 interface PepoAvatarProps {
   state?: PepoState;
@@ -9,14 +9,31 @@ interface PepoAvatarProps {
   reducedMotion?: boolean;
   accessory?: "none" | "scarf" | "glasses" | "beret";
   /**
-   * Monochrome line-art mark (uses `currentColor`). Intended for the logo mark
-   * and other small, low-emphasis usages inside the "Calm Utility" UI.
+   * Monochrome emblem variant (uses `currentColor`).
    */
   mono?: boolean;
   /** Accessible label. When omitted the illustration is decorative (aria-hidden). */
   title?: string;
   className?: string;
 }
+
+export const KumepoAppIcon: React.FC<{ size?: number; title?: string; className?: string }> = ({
+  size = 28,
+  title,
+  className,
+}) => {
+  const svg = renderKumepoAppIconSvg(size);
+  return (
+    <span
+      className={["kumepo-app-icon", className].filter(Boolean).join(" ")}
+      role={title ? "img" : undefined}
+      aria-label={title}
+      aria-hidden={title ? undefined : true}
+      style={{ display: "inline-flex", lineHeight: 0, flexShrink: 0, width: size, height: size }}
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  );
+};
 
 /**
  * Pepo is intentionally small in the product UI: logo mark and empty states only

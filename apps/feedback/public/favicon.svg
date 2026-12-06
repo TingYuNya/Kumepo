@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 120 120" role="img" aria-label="Kumepo App Icon">
+  <title>Kumepo App Icon</title>
+  <defs>
+    <clipPath id="km-icon-clip">
+      <rect width="120" height="120" rx="28"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#km-icon-clip)">
+    <!-- Warm Apricot Coral Tile + subtle terracotta base depth -->
+    <rect width="120" height="120" fill="#E86A4A"/>
+    <ellipse cx="60" cy="122" rx="64" ry="26" fill="#C94F30" opacity="0.55"/>
+
+    <!-- Close-up Almond-Cream Pepo Bear Face -->
+    <circle cx="29" cy="34" r="17" fill="#F7DCBE"/>
+    <circle cx="29.8" cy="34.8" r="9.2" fill="#FFAD9C"/>
+    <circle cx="91" cy="34" r="17" fill="#F7DCBE"/>
+    <circle cx="90.2" cy="34.8" r="9.2" fill="#FFAD9C"/>
+
+    <!-- Crown Tuft & Big Chubby Bear Head -->
+    <path d="M54 24 Q59 15 65 23 Q69 18 71 24 Z" fill="#FFF3E4"/>
+    <path d="M60 23 C93 23, 108 40, 107 65 C106 89, 89 101, 60 101 C31 101, 14 89, 13 65 C12 40, 27 23, 60 23 Z" fill="#FFF3E4"/>
+    <ellipse cx="55" cy="37" rx="25" ry="9" fill="#FFFFFF" opacity="0.65"/>
+
+    <!-- Rosy Peach Cheeks -->
+    <ellipse cx="28" cy="72" rx="9.5" ry="6" fill="#FF9888" opacity="0.65"/>
+    <ellipse cx="92" cy="72" rx="9.5" ry="6" fill="#FF9888" opacity="0.65"/>
+
+    <!-- Meringue Snout & Expressive Bear Smile -->
+    <ellipse cx="60" cy="76" rx="19" ry="14.5" fill="#FFFFFF"/>
+    <path d="M53.8 68.5 C53.8 65.8, 66.2 65.8, 66.2 68.5 C66.2 72.1, 62.6 74.8, 60 74.8 C57.4 74.8, 53.8 72.1, 53.8 68.5 Z" fill="#2B1E17"/>
+    <ellipse cx="57.8" cy="68.3" rx="2.1" ry="1.1" fill="#FFFFFF" opacity="0.45"/>
+    <path d="M51.8 79 Q55.9 83.8 60 79.4 Q64.1 83.8 68.2 79" fill="none" stroke="#2B1E17" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Big Glossy Double-Catchlight Espresso Eyes -->
+    <ellipse cx="40" cy="60.5" rx="6.6" ry="7.4" fill="#2B1E17"/>
+    <circle cx="37.8" cy="57.8" r="2.6" fill="#FFFFFF"/>
+    <circle cx="42.2" cy="63" r="1.2" fill="#FFFFFF" opacity="0.88"/>
+    <ellipse cx="80" cy="60.5" rx="6.6" ry="7.4" fill="#2B1E17"/>
+    <circle cx="77.8" cy="57.8" r="2.6" fill="#FFFFFF"/>
+    <circle cx="82.2" cy="63" r="1.2" fill="#FFFFFF" opacity="0.88"/>
+  </g>
+</svg>

@@ -1,34 +1,64 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 120 120" role="img" aria-label="Pepo (Organizing ideas)">
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 120 120" role="img" aria-label="Pepo (Organizing ideas)">
   <title>Pepo (Organizing ideas)</title>
+  <circle cx="60" cy="62" r="52" fill="#FFF0E6" opacity="0.65"/>
+  <ellipse cx="60" cy="111" rx="28" ry="4.5" fill="#2B1E17" opacity="0.10"/>
   <g>
-    <!-- Ears -->
-    <circle cx="34" cy="33" r="12" fill="#F5E6D3" stroke="#2E2B39" stroke-width="3"/>
-    <circle cx="86" cy="33" r="12" fill="#F5E6D3" stroke="#2E2B39" stroke-width="3"/>
-    <circle cx="34" cy="33" r="6" fill="#F5C7B3"/>
-           <circle cx="86" cy="33" r="6" fill="#F5C7B3"/>
-    <!-- Plump mochi body -->
-    <path d="M35 79 C32 95 38 106 60 106 C82 106 88 95 85 79 C81 70 39 70 35 79 Z"
-      fill="#F5E6D3" stroke="#2E2B39" stroke-width="3" stroke-linejoin="round"/>
-    <!-- Stubby paws -->
-    <ellipse cx="37" cy="86" rx="7.5" ry="6" fill="#F5E6D3" stroke="#2E2B39" stroke-width="2.8"/>
-    <ellipse cx="83" cy="86" rx="7.5" ry="6" fill="#F5E6D3" stroke="#2E2B39" stroke-width="2.8"/>
-    <!-- Big squishy abstract bear head -->
-    <rect x="26" y="29" width="68" height="54" rx="27" fill="#F5E6D3" stroke="#2E2B39" stroke-width="3"/>
-    <!-- Snout -->
-    <ellipse cx="60" cy="64" rx="13" ry="9.5" fill="#FFFDF9" stroke="#2E2B39" stroke-width="2.2"/>
-    <ellipse cx="60" cy="60.5" rx="4.2" ry="2.8" fill="#2E2B39"/>
-    <path d="M56.5 66.5 Q60 69.5 63.5 66.5" fill="none" stroke="#2E2B39" stroke-width="2.2" stroke-linecap="round"/>
-    <ellipse cx="38" cy="63" rx="5.5" ry="3.2" fill="#F5C7B3" opacity="0.8"/>
-         <ellipse cx="82" cy="63" rx="5.5" ry="3.2" fill="#F5C7B3" opacity="0.8"/>
+    <!-- Rounded Teddy Ears -->
+    <circle cx="32" cy="30" r="13.5" fill="#DFA873"/>
+    <circle cx="32.5" cy="30.5" r="7.2" fill="#FFA494"/>
+    <circle cx="88" cy="30" r="13.5" fill="#DFA873"/>
+    <circle cx="87.5" cy="30.5" r="7.2" fill="#FFA494"/>
+
+    <!-- Cozy Dumpling Body -->
+    <path d="M35 76 C31 95, 39 109, 60 109 C81 109, 89 95, 85 76 Z" fill="#F2C799"/>
+    <ellipse cx="60" cy="96" rx="15" ry="10.5" fill="#FFF8EF" opacity="0.88"/>
+
+    <!-- Signature Pistachio Matcha Scarf -->
+    <path d="M71 80 L81 96 C82 98, 79.5 100.5, 76.5 99.5 L70 96 L66 82 Z" fill="#C24A2B"/>
+    <path d="M35 74 Q60 85 85 74 L83 84 Q60 94 37 84 Z" fill="#E86A4A"/>
+
+    <!-- Chubby Bear Head (flat geometric shading, zero harsh outline) -->
+    <path d="M55 22 Q59 15 64 21 Q67 17 69 22 Z" fill="#F2C799"/>
+    <path d="M60 22 C87 22, 99 36, 98 55 C97 73, 83 82, 60 82 C37 82, 23 73, 22 55 C21 36, 33 22, 60 22 Z" fill="#F2C799"/>
+    <ellipse cx="55" cy="33" rx="21" ry="7.5" fill="#F9DDBB" opacity="0.65"/>
+
+    <!-- Soft Peach Cheeks -->
+    <ellipse cx="33.5" cy="61" rx="7.6" ry="4.8" fill="#FF9282" opacity="0.58"/>
+    <ellipse cx="86.5" cy="61" rx="7.6" ry="4.8" fill="#FF9282" opacity="0.58"/>
+
+    <!-- Expressive Eyes, Snout & Mouth -->
     
-    <circle cx="47" cy="56" r="3.4" fill="#2E2B39"/>
-    <circle cx="73" cy="56" r="3.4" fill="#2E2B39"/>
+    <ellipse cx="60" cy="63.5" rx="15" ry="11.5" fill="#FFF8EF"/>
+    <path d="M55.2 57.6 C55.2 55.6, 64.8 55.6, 64.8 57.6 C64.8 60.4, 62 62.5, 60 62.5 C58 62.5, 55.2 60.4, 55.2 57.6 Z" fill="#2B1E17"/>
+    <ellipse cx="58.4" cy="57.4" rx="1.7" ry="0.95" fill="#FFFFFF" opacity="0.45"/>
+  
+    <ellipse cx="44.5" cy="50.5" rx="5.2" ry="5.8" fill="#2B1E17"/>
+    <circle cx="45.8" cy="48.5" r="2.1" fill="#FFFFFF"/>
+    <ellipse cx="77.5" cy="50.5" rx="5.2" ry="5.8" fill="#2B1E17"/>
+    <circle cx="78.8" cy="48.5" r="2.1" fill="#FFFFFF"/>
+    <path d="M54 66 Q57 69.5 60 66.4 Q63 69.5 66 66" fill="none" stroke="#2B1E17" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Paws -->
+    <ellipse cx="36" cy="92" rx="8.5" ry="6.5" transform="rotate(-18 36 92)" fill="#DFA873"/>
+           <ellipse cx="84" cy="92" rx="8.5" ry="6.5" transform="rotate(18 84 92)" fill="#DFA873"/>
+
+    <!-- Optional Accessory & State Props -->
     
     
-        <g aria-label="sticky-notes">
-          <rect x="82" y="70" width="24" height="22" rx="5" fill="#F7E5A5" stroke="#2E2B39" stroke-width="2.5" transform="rotate(-7 94 81)"/>
-          <line x1="87" y1="78" x2="101" y2="76" stroke="#2E2B39" stroke-width="2" stroke-linecap="round"/>
-          <line x1="88" y1="84" x2="99" y2="82" stroke="#2E2B39" stroke-width="2" stroke-linecap="round"/>
-        </g>
+      <!-- Honey-gold idea bulb glowing above right ear -->
+      <g class="pepo-pulse">
+        <circle cx="99" cy="24" r="10.5" fill="#FFD447"/>
+        <circle cx="96.5" cy="21" r="3" fill="#FFF7CC" opacity="0.85"/>
+        <rect x="95.2" y="33.5" width="7.6" height="4.2" rx="1.6" fill="#C9986E"/>
+        <line x1="99" y1="8" x2="99" y2="11" stroke="#F0B913" stroke-width="2.4" stroke-linecap="round"/>
+        <line x1="112" y1="24" x2="115" y2="24" stroke="#F0B913" stroke-width="2.4" stroke-linecap="round"/>
+        <line x1="109" y1="13" x2="111.5" y2="10.5" stroke="#F0B913" stroke-width="2.4" stroke-linecap="round"/>
+      </g>
+      <!-- Cozy memo card held in paws -->
+      <g>
+        <rect x="44" y="88" width="32" height="20" rx="5" fill="#FFF8EE" stroke="#E0D3C3" stroke-width="1.8"/>
+        <line x1="50" y1="95" x2="70" y2="95" stroke="#E86A4A" stroke-width="2.4" stroke-linecap="round"/>
+        <line x1="50" y1="101" x2="64" y2="101" stroke="#F0B913" stroke-width="2.2" stroke-linecap="round"/>
+      </g>
   </g>
 </svg>

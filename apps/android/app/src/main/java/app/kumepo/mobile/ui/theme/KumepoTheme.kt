@@ -90,74 +90,74 @@ data class KumepoColors(
     val honeySoft: Color,
 ) {
     val codeText: Color get() = Color(0xFFEDE6DF)
-    val codeMuted: Color get() = Color(0xFF9A8F85)
-    val diffAddBg: Color get() = Color(0xFF172E20)
-    val diffAddFg: Color get() = Color(0xFF7CE09B)
-    val diffDelBg: Color get() = Color(0xFF361A1F)
-    val diffDelFg: Color get() = Color(0xFFFFA3AE)
-    val diffHunk: Color get() = Color(0xFFFFD666)
+    val codeMuted: Color get() = Color(0xFF9C8E85)
+    val diffAddBg: Color get() = Color(0xFF332814)
+    val diffAddFg: Color get() = Color(0xFFFFD666)
+    val diffDelBg: Color get() = Color(0xFF3A1A22)
+    val diffDelFg: Color get() = Color(0xFFFFA6B8)
+    val diffHunk: Color get() = Color(0xFFFF9470)
 }
 
 val KumepoLightColors = KumepoColors(
     isDark = false,
-    canvas = Color(0xFFFCFBF8),
+    canvas = Color(0xFFFFFBF6),
     surface = Color(0xFFFFFFFF),
-    surfaceMuted = Color(0xFFF4F0E8),
+    surfaceMuted = Color(0xFFF6EFE6),
     surfaceElevated = Color(0xFFFFFFFF),
-    surfaceCode = Color(0xFF1C1815),
-    hairline = Color(0xFFE7E0D6),
-    hairlineStrong = Color(0xFFD5CBC0),
-    cardLip = Color(0xFFDDD5CA),
-    inkPrimary = Color(0xFF2B2520),
-    inkSecondary = Color(0xFF645B53),
-    inkTertiary = Color(0xFF9A8F85),
-    accent = Color(0xFF287E46),
-    accentPressed = Color(0xFF1E6336),
-    accentSoft = Color(0xFFE6F7EC),
-    accentSoftLip = Color(0xFFB7E7C7),
+    surfaceCode = Color(0xFF1D1714),
+    hairline = Color(0xFFEAE0D5),
+    hairlineStrong = Color(0xFFD9CBBF),
+    cardLip = Color(0xFFDFD2C5),
+    inkPrimary = Color(0xFF2B221E),
+    inkSecondary = Color(0xFF665952),
+    inkTertiary = Color(0xFF9C8E85),
+    accent = Color(0xFFC24A2B),
+    accentPressed = Color(0xFF99361C),
+    accentSoft = Color(0xFFFFF0E7),
+    accentSoftLip = Color(0xFFF5CBB5),
     onAccent = Color(0xFFFFFFFF),
-    success = Color(0xFF237340),
-    successSoft = Color(0xFFE4F7EA),
-    warning = Color(0xFFBD4E22),
-    warningSoft = Color(0xFFFFF0E6),
-    danger = Color(0xFFD63E4F),
-    dangerLip = Color(0xFFAB2B3A),
-    dangerSoft = Color(0xFFFFEBEF),
-    info = Color(0xFF7C5532),
-    infoSoft = Color(0xFFF6EDE3),
-    honey = Color(0xFF8C6200),
-    honeySoft = Color(0xFFFFF6D6),
+    success = Color(0xFF8F5F00),
+    successSoft = Color(0xFFFFF4D9),
+    warning = Color(0xFFB54526),
+    warningSoft = Color(0xFFFFEDE3),
+    danger = Color(0xFFC93852),
+    dangerLip = Color(0xFF9E263C),
+    dangerSoft = Color(0xFFFFEAF0),
+    info = Color(0xFF7C5432),
+    infoSoft = Color(0xFFF6ECE2),
+    honey = Color(0xFF8A5E00),
+    honeySoft = Color(0xFFFFF6D4),
 )
 
 val KumepoDarkColors = KumepoColors(
     isDark = true,
-    canvas = Color(0xFF161412),
-    surface = Color(0xFF24211D),
-    surfaceMuted = Color(0xFF2D2924),
-    surfaceElevated = Color(0xFF332E28),
-    surfaceCode = Color(0xFF110F0D),
-    hairline = Color(0xFF38332D),
-    hairlineStrong = Color(0xFF4C453D),
-    cardLip = Color(0xFF0E0D0B),
-    inkPrimary = Color(0xFFF6F1EB),
-    inkSecondary = Color(0xFFB8AEA4),
-    inkTertiary = Color(0xFF877C73),
-    accent = Color(0xFF6AD48A),
-    accentPressed = Color(0xFF45A863),
-    accentSoft = Color(0xFF1B3324),
-    accentSoftLip = Color(0xFF294D36),
-    onAccent = Color(0xFF101E15),
-    success = Color(0xFF7CE09B),
-    successSoft = Color(0xFF193323),
-    warning = Color(0xFFFFA97A),
-    warningSoft = Color(0xFF362218),
-    danger = Color(0xFFF77786),
-    dangerLip = Color(0xFFCC4E5E),
-    dangerSoft = Color(0xFF381B20),
-    info = Color(0xFFE3BE98),
-    infoSoft = Color(0xFF2E251D),
-    honey = Color(0xFFFFD666),
-    honeySoft = Color(0xFF332A14),
+    canvas = Color(0xFF171412),
+    surface = Color(0xFF26211D),
+    surfaceMuted = Color(0xFF302A25),
+    surfaceElevated = Color(0xFF362F29),
+    surfaceCode = Color(0xFF120F0D),
+    hairline = Color(0xFF3A332D),
+    hairlineStrong = Color(0xFF4F453D),
+    cardLip = Color(0xFF0E0C0A),
+    inkPrimary = Color(0xFFF8F2EC),
+    inkSecondary = Color(0xFFBCAFA6),
+    inkTertiary = Color(0xFF8A7D74),
+    accent = Color(0xFFFF9470),
+    accentPressed = Color(0xFFD96F4C),
+    accentSoft = Color(0xFF3B231A),
+    accentSoftLip = Color(0xFF573427),
+    onAccent = Color(0xFF21110B),
+    success = Color(0xFFFFD466),
+    successSoft = Color(0xFF332914),
+    warning = Color(0xFFFFA88A),
+    warningSoft = Color(0xFF3A231A),
+    danger = Color(0xFFFF7D96),
+    dangerLip = Color(0xFFCC526A),
+    dangerSoft = Color(0xFF3B1B24),
+    info = Color(0xFFE6C09A),
+    infoSoft = Color(0xFF30261D),
+    honey = Color(0xFFFFE082),
+    honeySoft = Color(0xFF362C15),
 )
 
 val LocalKumepoColors = staticCompositionLocalOf { KumepoLightColors }
@@ -225,9 +225,9 @@ fun KumepoTheme(
             outline = km.hairlineStrong,
             outlineVariant = km.hairline,
             error = km.danger,
-            inverseSurface = Color(0xFF2B2520),
-            inverseOnSurface = Color(0xFFFCFBF8),
-            inversePrimary = Color(0xFF7CE09B),
+            inverseSurface = Color(0xFF2B221E),
+            inverseOnSurface = Color(0xFFFFFBF6),
+            inversePrimary = Color(0xFFFF9470),
         )
     }
     CompositionLocalProvider(
@@ -390,8 +390,8 @@ fun KumepoUnitBanner(
     onTrailingClick: (() -> Unit)? = null,
 ) {
     val c = LocalKumepoColors.current
-    val bannerBg = if (c.isDark) Color(0xFF215E38) else c.accent
-    val bannerLip = if (c.isDark) Color(0xFF143D24) else c.accentPressed
+    val bannerBg = if (c.isDark) Color(0xFF9C3E24) else Color(0xFFE46442)
+    val bannerLip = if (c.isDark) Color(0xFF702A17) else Color(0xFFBE492B)
     val textOnBanner = Color.White
 
     Box(modifier = modifier.fillMaxWidth()) {

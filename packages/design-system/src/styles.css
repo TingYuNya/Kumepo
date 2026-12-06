@@ -1,42 +1,42 @@
-/* Kumepo Design System Stylesheet — v5 "Duolingo-Inspired Warm Macaron" (zero purple/blue) */
+/* Kumepo Design System Stylesheet — v6 "Duolingo-Inspired Warm Peach & Honey Macaron" (zero purple/blue/green) */
 
 :root,
 [data-theme="light"] {
-  --km-bg-base: #FCFBF8;
-  --km-bg-subtle: #F4F0E8;
+  --km-bg-base: #FFFBF6;
+  --km-bg-subtle: #F6EFE6;
   --km-surface-card: #FFFFFF;
   --km-surface-elevated: #FFFFFF;
-  --km-surface-code: #1C1815;
-  --km-brand-primary: #E6F7EC;
-  --km-brand-primary-depth: #B7E7C7;
-  --km-brand-strong: #287E46;
-  --km-brand-strong-depth: #1E6336;
+  --km-surface-code: #1D1714;
+  --km-brand-primary: #FFF0E7;
+  --km-brand-primary-depth: #F5CBB5;
+  --km-brand-strong: #C24A2B;
+  --km-brand-strong-depth: #99361C;
   --km-brand-on-strong: #FFFFFF;
-  --km-accent-blue: #F6EDE3;
-  --km-accent-blue-text: #7C5532;
-  --km-accent-blue-depth: #DFCAB4;
-  --km-accent-green: #E4F7EA;
-  --km-accent-green-text: #237340;
-  --km-accent-green-depth: #B2E2C2;
-  --km-accent-peach: #FFF0E6;
-  --km-accent-peach-text: #BD4E22;
-  --km-accent-peach-depth: #F7C7AB;
-  --km-accent-yellow: #FFF6D6;
-  --km-accent-yellow-text: #8C6200;
-  --km-accent-yellow-depth: #F0D372;
-  --km-danger-surface: #FFEBEF;
-  --km-danger-strong: #D63E4F;
-  --km-danger-depth: #AB2B3A;
-  --km-danger-text: #AD2637;
-  --km-text-primary: #2B2520;
-  --km-text-secondary: #645B53;
-  --km-text-muted: #9A8F85;
-  --km-border-default: #E7E0D6;
-  --km-border-strong: #D5CBC0;
-  --km-diff-add-bg: #E6F7EC;
-  --km-diff-add-text: #216C3B;
-  --km-diff-del-bg: #FFEBEF;
-  --km-diff-del-text: #AD2637;
+  --km-accent-blue: #F6ECE2;
+  --km-accent-blue-text: #7C5432;
+  --km-accent-blue-depth: #E0C9B2;
+  --km-accent-green: #FFF4D9;
+  --km-accent-green-text: #8F5F00;
+  --km-accent-green-depth: #EED082;
+  --km-accent-peach: #FFEDE3;
+  --km-accent-peach-text: #B54526;
+  --km-accent-peach-depth: #F5C3A8;
+  --km-accent-yellow: #FFF6D4;
+  --km-accent-yellow-text: #8A5E00;
+  --km-accent-yellow-depth: #F0D375;
+  --km-danger-surface: #FFEAF0;
+  --km-danger-strong: #C93852;
+  --km-danger-depth: #9E263C;
+  --km-danger-text: #A8243D;
+  --km-text-primary: #2B221E;
+  --km-text-secondary: #665952;
+  --km-text-muted: #9C8E85;
+  --km-border-default: #EAE0D5;
+  --km-border-strong: #D9CBBF;
+  --km-diff-add-bg: #FFF5D6;
+  --km-diff-add-text: #855800;
+  --km-diff-del-bg: #FFEAF0;
+  --km-diff-del-text: #A8243D;
 
   --km-radius-card: 18px;
   --km-radius-card-compact: 14px;
@@ -46,7 +46,7 @@
   --km-radius-input: 14px;
   --km-radius-badge: 10px;
   --km-shadow-card: 0 3px 0 var(--km-border-default);
-  --km-shadow-pop: 0 12px 28px rgba(43, 37, 32, 0.14);
+  --km-shadow-pop: 0 12px 28px rgba(43, 34, 30, 0.14);
 
   --km-font-sans: "Nunito", "Inter", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Hiragino Sans GB", "Microsoft YaHei UI", ui-rounded, system-ui, -apple-system, sans-serif;
   --km-font-display: var(--km-font-sans);
@@ -59,43 +59,43 @@
 }
 
 [data-theme="dark"] {
-  --km-bg-base: #161412;
-  --km-bg-subtle: #1F1C19;
-  --km-surface-card: #24211D;
-  --km-surface-elevated: #2D2924;
-  --km-surface-code: #110F0D;
-  --km-brand-primary: #1B3324;
-  --km-brand-primary-depth: #294D36;
-  --km-brand-strong: #6AD48A;
-  --km-brand-strong-depth: #45A863;
-  --km-brand-on-strong: #101E15;
-  --km-accent-blue: #2E251D;
-  --km-accent-blue-text: #E3BE98;
-  --km-accent-blue-depth: #47392C;
-  --km-accent-green: #193323;
-  --km-accent-green-text: #7CE09B;
-  --km-accent-green-depth: #295238;
-  --km-accent-peach: #362218;
-  --km-accent-peach-text: #FFA97A;
-  --km-accent-peach-depth: #523324;
-  --km-accent-yellow: #332A14;
-  --km-accent-yellow-text: #FFD666;
-  --km-accent-yellow-depth: #4F401D;
-  --km-danger-surface: #381B20;
-  --km-danger-strong: #F77786;
-  --km-danger-depth: #CC4E5E;
-  --km-danger-text: #FFA3AE;
-  --km-text-primary: #F6F1EB;
-  --km-text-secondary: #B8AEA4;
-  --km-text-muted: #877C73;
-  --km-border-default: #38332D;
-  --km-border-strong: #4C453D;
-  --km-diff-add-bg: #172E20;
-  --km-diff-add-text: #7CE09B;
-  --km-diff-del-bg: #361A1F;
-  --km-diff-del-text: #FFA3AE;
+  --km-bg-base: #171412;
+  --km-bg-subtle: #211C19;
+  --km-surface-card: #26211D;
+  --km-surface-elevated: #302A25;
+  --km-surface-code: #120F0D;
+  --km-brand-primary: #3B231A;
+  --km-brand-primary-depth: #573427;
+  --km-brand-strong: #FF9470;
+  --km-brand-strong-depth: #D96F4C;
+  --km-brand-on-strong: #21110B;
+  --km-accent-blue: #30261D;
+  --km-accent-blue-text: #E6C09A;
+  --km-accent-blue-depth: #4A3B2D;
+  --km-accent-green: #332914;
+  --km-accent-green-text: #FFD466;
+  --km-accent-green-depth: #4F3F1E;
+  --km-accent-peach: #3A231A;
+  --km-accent-peach-text: #FFA88A;
+  --km-accent-peach-depth: #543326;
+  --km-accent-yellow: #362C15;
+  --km-accent-yellow-text: #FFE082;
+  --km-accent-yellow-depth: #52421F;
+  --km-danger-surface: #3B1B24;
+  --km-danger-strong: #FF7D96;
+  --km-danger-depth: #CC526A;
+  --km-danger-text: #FFA6B8;
+  --km-text-primary: #F8F2EC;
+  --km-text-secondary: #BCAFA6;
+  --km-text-muted: #8A7D74;
+  --km-border-default: #3A332D;
+  --km-border-strong: #4F453D;
+  --km-diff-add-bg: #332814;
+  --km-diff-add-text: #FFD666;
+  --km-diff-del-bg: #3A1A22;
+  --km-diff-del-text: #FFA6B8;
   --km-shadow-card: 0 3px 0 #100E0C;
-  --km-shadow-pop: 0 12px 30px rgba(0, 0, 0, 0.5), 0 0 0 2px #38332D;
+  --km-shadow-pop: 0 12px 30px rgba(0, 0, 0, 0.5), 0 0 0 2px #3A332D;
 
   color-scheme: dark;
 }
@@ -217,7 +217,7 @@ html, body {
   border-bottom-width: 3px;
 }
 
-/* ---------- Crisp Tactile Cards (2px border + subtle 3px bottom lip) ---------- */
+/* ---------- Crisp Tactile Cards ---------- */
 .km-card {
   background: var(--km-surface-card);
   border: 2px solid var(--km-border-default);

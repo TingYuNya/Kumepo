@@ -72,7 +72,7 @@ export const EmptyState: React.FC<{
 }> = ({ title, description, action, pepoState = "idle", pepoVariant = "cream", showPepo = true, darkMode = false, icon }) => (
   <div className="empty-state">
     {showPepo ? (
-      <PepoAvatar state={pepoState} variant={pepoVariant} size={44} darkMode={darkMode} reducedMotion />
+      <PepoAvatar state={pepoState} variant={pepoVariant} size={68} darkMode={darkMode} reducedMotion />
     ) : (
       icon && <span className="empty-icon">{icon}</span>
     )}

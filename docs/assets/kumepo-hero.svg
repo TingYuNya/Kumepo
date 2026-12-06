@@ -1,46 +1,56 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="188" viewBox="0 0 960 188" role="img" aria-label="Kumepo — Little ideas, big adventures.">
   <title>Kumepo — AI Inspiration Capture, Local-First Todo &amp; Remote Coding Agent Platform</title>
-  <rect x="6" y="6" width="948" height="176" rx="22" fill="#FBF7F2" stroke="#E9E0D6" stroke-width="2"/>
+  <rect x="6" y="6" width="948" height="176" rx="22" fill="#FFFBF6" stroke="#EAE0D5" stroke-width="2"/>
 
-  <!-- Left Pepo mark badge (v4 Warm Macaron) -->
+  <!-- Left Pepo v6 App Icon Badge (Warm Apricot Coral + Cream Mochi Bear) -->
   <g transform="translate(36, 26)">
-    <rect x="0" y="0" width="132" height="132" rx="20" fill="#FFFFFF" stroke="#E9E0D6" stroke-width="1.5"/>
-    <g transform="translate(18, 16) scale(2)">
-      <defs>
-        <mask id="hero-pepo-ears" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48">
-          <rect width="48" height="48" fill="#fff"/>
-          <circle cx="24" cy="26" r="15" fill="#000"/>
-        </mask>
-      </defs>
-      <g mask="url(#hero-pepo-ears)" fill="#E5F2E8" stroke="#367452" stroke-width="2.2">
-        <circle cx="13.5" cy="13.5" r="5.5"/>
-        <circle cx="34.5" cy="13.5" r="5.5"/>
-      </g>
-      <circle cx="24" cy="26" r="15" fill="#E5F2E8" stroke="#367452" stroke-width="2.2"/>
-      <circle cx="18.75" cy="25" r="1.9" fill="#367452"/>
-      <circle cx="29.25" cy="25" r="1.9" fill="#367452"/>
-      <ellipse cx="24" cy="30.6" rx="2" ry="1.4" fill="#367452"/>
-      <path d="M21.6 33.6 Q24 35.4 26.4 33.6" fill="none" stroke="#367452" stroke-width="1.6" stroke-linecap="round"/>
+    <defs>
+      <clipPath id="hero-icon-clip">
+        <rect width="132" height="132" rx="30"/>
+      </clipPath>
+    </defs>
+    <g clip-path="url(#hero-icon-clip)" transform="scale(1.1)">
+      <rect width="120" height="120" fill="#E86A4A"/>
+      <ellipse cx="60" cy="122" rx="64" ry="26" fill="#C94F30" opacity="0.55"/>
+      <circle cx="29" cy="34" r="17" fill="#F7DCBE"/>
+      <circle cx="29.8" cy="34.8" r="9.2" fill="#FFAD9C"/>
+      <circle cx="91" cy="34" r="17" fill="#F7DCBE"/>
+      <circle cx="90.2" cy="34.8" r="9.2" fill="#FFAD9C"/>
+      <path d="M54 24 Q59 15 65 23 Q69 18 71 24 Z" fill="#FFF3E4"/>
+      <path d="M60 23 C93 23, 108 40, 107 65 C106 89, 89 101, 60 101 C31 101, 14 89, 13 65 C12 40, 27 23, 60 23 Z" fill="#FFF3E4"/>
+      <ellipse cx="55" cy="37" rx="25" ry="9" fill="#FFFFFF" opacity="0.65"/>
+      <ellipse cx="28" cy="72" rx="9.5" ry="6" fill="#FF9888" opacity="0.65"/>
+      <ellipse cx="92" cy="72" rx="9.5" ry="6" fill="#FF9888" opacity="0.65"/>
+      <ellipse cx="60" cy="76" rx="19" ry="14.5" fill="#FFFFFF"/>
+      <path d="M53.8 68.5 C53.8 65.8, 66.2 65.8, 66.2 68.5 C66.2 72.1, 62.6 74.8, 60 74.8 C57.4 74.8, 53.8 72.1, 53.8 68.5 Z" fill="#2B1E17"/>
+      <ellipse cx="57.8" cy="68.3" rx="2.1" ry="1.1" fill="#FFFFFF" opacity="0.45"/>
+      <path d="M51.8 79 Q55.9 83.8 60 79.4 Q64.1 83.8 68.2 79" fill="none" stroke="#2B1E17" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <ellipse cx="40" cy="60.5" rx="6.6" ry="7.4" fill="#2B1E17"/>
+      <circle cx="37.8" cy="57.8" r="2.6" fill="#FFFFFF"/>
+      <circle cx="42.2" cy="63" r="1.2" fill="#FFFFFF" opacity="0.88"/>
+      <ellipse cx="80" cy="60.5" rx="6.6" ry="7.4" fill="#2B1E17"/>
+      <circle cx="77.8" cy="57.8" r="2.6" fill="#FFFFFF"/>
+      <circle cx="82.2" cy="63" r="1.2" fill="#FFFFFF" opacity="0.88"/>
     </g>
   </g>
 
-  <!-- Right Wordmark & Flat Warm Macaron Pills (zero purple/blue) -->
+  <!-- Right Wordmark & Warm Macaron Pills (zero purple/blue/green) -->
   <g transform="translate(202, 34)">
-    <text x="0" y="44" font-family="'Inter', 'PingFang SC', system-ui, sans-serif" font-size="50" font-weight="700" fill="#2C2420" letter-spacing="-1.5">kumepo<tspan fill="#367452">.</tspan></text>
-    <text x="2" y="76" font-family="'Inter', 'PingFang SC', system-ui, sans-serif" font-size="15.5" font-weight="500" fill="#665B54">Little ideas, big adventures.  /  让每一个小小的灵感，都有发生的可能。</text>
+    <text x="0" y="44" font-family="'Nunito', 'Inter', 'PingFang SC', ui-rounded, system-ui, sans-serif" font-size="50" font-weight="800" fill="#2B221E" letter-spacing="-1.5">kumepo<tspan fill="#C24A2B">.</tspan></text>
+    <text x="2" y="76" font-family="'Nunito', 'Inter', 'PingFang SC', ui-rounded, system-ui, sans-serif" font-size="15.5" font-weight="600" fill="#665952">Little ideas, big adventures.  /  让每一个小小的灵感，都有发生的可能。</text>
 
     <g transform="translate(0, 98)">
-      <rect x="0" y="0" width="182" height="30" rx="10" fill="#E5F2E8" stroke="#C6E2CD" stroke-width="1"/>
-      <text x="91" y="19" text-anchor="middle" font-family="'Inter', system-ui, sans-serif" font-size="12" font-weight="600" fill="#276B45">Cloudflare Free ($0/mo)</text>
+      <rect x="0" y="0" width="182" height="32" rx="11" fill="#FFF0E7" stroke="#F5CBB5" stroke-width="1.5"/>
+      <text x="91" y="20" text-anchor="middle" font-family="'Nunito', system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#C24A2B">Cloudflare Free ($0/mo)</text>
 
-      <rect x="192" y="0" width="188" height="30" rx="10" fill="#FCF4DA" stroke="#EEDB9D" stroke-width="1"/>
-      <text x="286" y="19" text-anchor="middle" font-family="'Inter', system-ui, sans-serif" font-size="12" font-weight="600" fill="#8A6012">Local-First Todo &amp; ASR</text>
+      <rect x="192" y="0" width="188" height="32" rx="11" fill="#FFF6D4" stroke="#F0D375" stroke-width="1.5"/>
+      <text x="286" y="20" text-anchor="middle" font-family="'Nunito', system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#8A5E00">Local-First Todo &amp; ASR</text>
 
-      <rect x="390" y="0" width="192" height="30" rx="10" fill="#F3EAE0" stroke="#DFCEBC" stroke-width="1"/>
-      <text x="486" y="19" text-anchor="middle" font-family="'Inter', system-ui, sans-serif" font-size="12" font-weight="600" fill="#7C5836">ACP / Codex / Claude</text>
+      <rect x="390" y="0" width="192" height="32" rx="11" fill="#F6ECE2" stroke="#E0C9B2" stroke-width="1.5"/>
+      <text x="486" y="20" text-anchor="middle" font-family="'Nunito', system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#7C5432">ACP / Codex / Claude</text>
 
-      <rect x="592" y="0" width="136" height="30" rx="10" fill="#FCECE4" stroke="#F4CFC0" stroke-width="1"/>
-      <text x="660" y="19" text-anchor="middle" font-family="'Inter', system-ui, sans-serif" font-size="12" font-weight="600" fill="#B45032">Bug -&gt; Todo DAG</text>
+      <rect x="592" y="0" width="136" height="32" rx="11" fill="#FFEAF0" stroke="#F4BCCB" stroke-width="1.5"/>
+      <text x="660" y="20" text-anchor="middle" font-family="'Nunito', system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#A8243D">Bug -&gt; Todo DAG</text>
     </g>
   </g>
 </svg>

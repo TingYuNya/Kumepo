@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@kumepo/design-system/styles.css";
 import "./feedback.css";
-import { renderPepoSvg } from "@kumepo/mascot";
+import { renderKumepoAppIconSvg } from "@kumepo/mascot";
 
 /**
  * Kumepo Public Bug Feedback & Status Tracking Page (/f/:slug) (Section 10.1)
@@ -211,7 +211,7 @@ const FeedbackApp: React.FC = () => {
     <div className="fb-page">
       <header className="fb-header">
         <div className="fb-brand">
-          <span className="fb-mark" aria-hidden dangerouslySetInnerHTML={{ __html: renderPepoSvg({ state: "idle", variant: "monochrome", size: 20, reducedMotion: true }) }} />
+          <span className="fb-mark" aria-hidden dangerouslySetInnerHTML={{ __html: renderKumepoAppIconSvg(26) }} />
           <span className="fb-wordmark">
             kumepo<span className="dot">.</span>
           </span>

@@ -1024,7 +1024,7 @@ input[type="checkbox"], input[type="radio"] {
   gap: 10px;
 }
 .log-seq { color: #84786F; text-align: right; }
-.log-kind { color: #7CC498; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log-kind { color: #FF9470; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .log-kind.kind-error, .log-kind.kind-stderr { color: #F8A4AE; }
 .log-kind.kind-tool_call, .log-kind.kind-tool { color: #F2CE74; }
 .log-text { white-space: pre-wrap; word-break: break-word; }

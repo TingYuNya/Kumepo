@@ -38,7 +38,7 @@ import {
   filterSmartList,
   generateSortKeyBetween,
 } from "@kumepo/task-engine";
-import { PepoAvatar } from "./components/PepoAvatar.js";
+import { KumepoAppIcon, PepoAvatar } from "./components/PepoAvatar.js";
 import { TaskRow, priorityLabel, taskStatusLabel } from "./components/TaskRow.js";
 import {
   EmptyState,
@@ -300,7 +300,7 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute("data-theme", darkMode ? "dark" : "light");
     localStorage.setItem("kumepo:theme", darkMode ? "dark" : "light");
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", darkMode ? "#171412" : "#FBF7F2");
+    if (meta) meta.setAttribute("content", darkMode ? "#171412" : "#FFFBF6");
   }, [darkMode]);
 
   useEffect(() => {
@@ -1149,7 +1149,7 @@ export const App: React.FC = () => {
       <aside className="sidebar" aria-label="主导航">
         <div className="sidebar-brand">
           <span className="brand-mark">
-            <PepoAvatar mono size={22} state="idle" />
+            <KumepoAppIcon size={28} />
           </span>
           <span className="brand-wordmark">
             kumepo<span className="dot">.</span>
@@ -1223,7 +1223,7 @@ export const App: React.FC = () => {
       <div className="app-main">
         <header className="topbar">
           <div className="topbar-brand-mobile">
-            <PepoAvatar mono size={20} state="idle" />
+            <KumepoAppIcon size={24} />
             <span className="brand-wordmark">
               kumepo<span className="dot">.</span>
             </span>
@@ -1312,7 +1312,7 @@ export const App: React.FC = () => {
 
               {showPepoDecor && (
                 <div className="status-strip" role="status">
-                  <PepoAvatar state={pepoState} variant={pepoVariant} accessory={pepoAccessory} size={24} darkMode={darkMode} reducedMotion />
+                  <PepoAvatar state={pepoState} variant={pepoVariant} accessory={pepoAccessory} size={30} darkMode={darkMode} reducedMotion />
                   <span className="status-strip-label">Pepo · {PEPO_STATE_LABELS[pepoState].zhCN}</span>
                   <span className="status-strip-sep" aria-hidden />
                   <span className="muted">今日 {todayTasks.length} 项</span>
@@ -2395,11 +2395,11 @@ export const App: React.FC = () => {
                       <div className="field-row">
                         <Field label="配色" htmlFor="pepo-variant">
                           <select id="pepo-variant" className="km-select" value={pepoVariant} onChange={(e) => setPepoVariant(e.target.value as PepoVariant)}>
-                            <option value="cream">开心果抹茶 Matcha</option>
+                            <option value="cream">蜂蜜焦糖 Honey</option>
                             <option value="lavender">柠檬黄油 Lemon</option>
-                            <option value="mint">薄荷青提 Mint</option>
+                            <option value="mint">草莓奶昔 Berry</option>
                             <option value="sky">焦糖奶茶 Caramel</option>
-                            <option value="peach">蜜桃珊瑚 Peach</option>
+                            <option value="peach">蜜桃麻薯 Peach</option>
                             <option value="monochrome">单色 Mono</option>
                           </select>
                         </Field>
