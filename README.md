@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./docs/assets/kumepo-hero.svg" alt="Kumepo — Little ideas, big adventures." width="100%" />
+  <img src="./docs/assets/kumepo-hero.svg" alt="Kumepo — Little ideas, big adventures." width="680" />
 
   <p>
     <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
@@ -10,71 +10,72 @@
     <img src="https://img.shields.io/badge/Cloudflare-Free_Plan_First-F38020?style=flat-square&logo=cloudflare&logoColor=white" alt="Cloudflare Free Plan" />
     <img src="https://img.shields.io/badge/Protocol-ACP_JSON--RPC_2.0-B7A5ED?style=flat-square" alt="ACP JSON-RPC 2.0" />
     <img src="https://img.shields.io/badge/Node-%3E%3D22.0-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node 22+" />
-    <img src="https://img.shields.io/badge/Android-Jetpack_Compose_%2B_Predictive_Back-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android Jetpack Compose" />
-    <img src="https://img.shields.io/badge/iOS-SwiftUI_%2B_App_Intents-007AFF?style=flat-square&logo=apple&logoColor=white" alt="iOS SwiftUI" />
+    <img src="https://img.shields.io/badge/Android-Jetpack_Compose-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android Jetpack Compose" />
+    <img src="https://img.shields.io/badge/iOS-SwiftUI-007AFF?style=flat-square&logo=apple&logoColor=white" alt="iOS SwiftUI" />
   </p>
 
   <p>
-    <a href="#-why-kumepo">Why Kumepo</a> •
-    <a href="#-meet-pepo">Meet Pepo</a> •
-    <a href="#-architecture">Architecture</a> •
-    <a href="#-agent-one-click-deployment-prompt-english">Agent 1-Click Deploy</a> •
-    <a href="#-manual-self-hosting-cloudflare-free-plan">Self-Hosting Guide</a> •
-    <a href="#-kumepo-runner-cli">Runner CLI</a> •
-    <a href="#-security--privacy-boundaries">Security</a> •
-    <a href="#-license">License</a>
+    <a href="#what-is-kumepo">What is Kumepo</a> ·
+    <a href="#architecture">Architecture</a> ·
+    <a href="#agent-one-click-deployment-prompt-english">Agent 1-Click Deploy</a> ·
+    <a href="#manual-self-hosting-cloudflare-free-plan">Self-Hosting</a> ·
+    <a href="#kumepo-runner-cli">Runner CLI</a> ·
+    <a href="#security-and-privacy">Security</a> ·
+    <a href="#license">License</a>
   </p>
 </div>
 
 ---
 
-## ✨ Why Kumepo
+## What is Kumepo
 
-Most productivity apps stop at checklists, while most AI agent tools lock you into paid cloud sandboxes, VPS subscriptions, or opaque SaaS accounts. **Kumepo** bridges all three layers cleanly in one self-hostable platform:
+**Kumepo** is a self-hosted **AI inspiration capture, local-first Todo manager, multimodal Bug triage workbench, and remote Coding Agent collaboration platform**.
 
-| Layer | Who It's For | What It Does | Works Without Cloud / AI? |
+In one sentence: you jot down text, record offline voice notes, or share bug screenshots on your phone, turn them into editable Todo cards (with or without AI), and optionally dispatch engineering tasks to **Codex, Claude Code, OpenCode, Gemini CLI, or any ACP agent running on your own computer**—while reviewing live logs, code diffs, and tool approvals from anywhere.
+
+**Typical end-to-end flow:**
+
+`Capture on phone (text / offline voice / screenshot) -> Save locally & organize into Todo or Bug DAG -> Sync via your free Cloudflare Relay -> Execute in isolated Git Worktree on your authorized computer (Kumepo Runner) -> Inspect diffs & approve from phone`
+
+### Three Independent Yet Connected Layers
+
+| Layer | Target Users | Core Capabilities | Offline / Zero-AI Ready? |
 |---|---|---|---|
-| **1. Personal Productivity** | Everyday users & privacy-first thinkers | Instant text, offline voice (`whisper.cpp`), screenshot & link capture, full Todo engine (priorities, tags, smart lists, subtasks, DAG dependencies, DST-safe RFC 5545 RRULE recurrence, Kanban/List, Markdown/CSV/iCal export), home widgets. | **Yes — 100% offline Local Mode.** |
-| **2. Remote Personal Dev** | Solo & indie developers | Organize raw captures into editable Todo drafts via your own API keys (Cloud Gateway or local), dispatch tasks from your phone to **Codex / Claude Code / OpenCode / Gemini / ACP** running on your own computer inside isolated **Git Worktrees**, inspect live streaming logs & monospace unified diffs, and approve/deny risky tool calls on mobile. | **Zero VPS, zero paid cloud sandboxes.** |
-| **3. Team Collaboration & Bug Triage** | Engineering teams & maintainers | Multi-tenant Workspaces with RBAC (`Owner / Admin / Developer / Member / Guest`), shared Todo lists & projects, long-term project memory, isolated public bug feedback pages (`/f/:slug`), multimodal screenshot Bug -> verification-first Todo DAG, duplicate bug candidate ranking, and versioned JSON DAG workflows. | **Self-hosted on Cloudflare Free Plan.** |
+| **1. Personal Productivity** | Everyday users & privacy-focused individuals | Instant text, on-device offline voice (`whisper.cpp`), screenshot & link capture; full Todo engine (priorities, tags, smart lists, subtasks, DAG dependencies, DST-safe RFC 5545 RRULE recurrence, List/Kanban views, Markdown/CSV/iCal export); home widgets. | **Yes — 100% offline Local Mode.** |
+| **2. Personal Remote Dev** | Solo & indie developers | Organize raw inbox captures into editable Todo drafts via your own API keys (Cloud Gateway or local); dispatch tasks to Coding Agents on your own workstation in isolated Git Worktrees; stream logs, read monospace diffs, and approve/deny tool calls on mobile. | **Zero VPS, zero paid cloud sandboxes.** |
+| **3. Team Collaboration & Bug Triage** | Remote engineering teams & maintainers | Multi-tenant Workspaces with RBAC (`Owner / Admin / Developer / Member / Guest`), shared Todo lists & projects, long-term project memory, isolated public bug feedback pages (`/f/:slug`), screenshot Bug -> verification-first Todo DAG, duplicate bug candidate ranking, and versioned DAG workflows. | **Self-hosted on Cloudflare Free Plan.** |
 
 ---
 
-## 🐻 Meet Pepo
+## Architecture
 
-**Pepo** is Kumepo's original 2D abstract bear mascot (`packages/mascot`). Every animation reflects **truthful live system or Runner state**—never fabricated progress—and respects `prefers-reduced-motion` as well as an optional hide-decorations toggle.
-
-| <img src="./packages/mascot/assets/pepo-idle.svg" width="64" alt="Pepo Idle"/> | <img src="./packages/mascot/assets/pepo-recording.svg" width="64" alt="Pepo Recording"/> | <img src="./packages/mascot/assets/pepo-organizing.svg" width="64" alt="Pepo Organizing"/> | <img src="./packages/mascot/assets/pepo-coding.svg" width="64" alt="Pepo Coding"/> | <img src="./packages/mascot/assets/pepo-verifying.svg" width="64" alt="Pepo Verifying"/> | <img src="./packages/mascot/assets/pepo-approval.svg" width="64" alt="Pepo Approval"/> | <img src="./packages/mascot/assets/pepo-celebrating.svg" width="64" alt="Pepo Celebrating"/> | <img src="./packages/mascot/assets/pepo-offline.svg" width="64" alt="Pepo Offline"/> |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Idle** | **Recording** | **Organizing** | **Coding** | **Verifying** | **Approval** | **Celebrating** | **Offline** |
-
----
-
-## 🏗 Architecture
-
-**Cloudflare Free Plan First**: `wrangler.jsonc` binds **ONLY** Free-tier primitives — **Workers**, **D1**, **SQLite-backed Durable Objects (`new_sqlite_classes`) with WebSocket Hibernation**, and **Static Assets**. No Cloudflare Containers, no Queues, no VPS, and no mandatory R2.
+`wrangler.jsonc` defaults strictly to **Cloudflare Free Plan** primitives: **Workers**, **D1**, **SQLite-backed Durable Objects (`new_sqlite_classes`) with WebSocket Hibernation**, and **Static Assets**. No Cloudflare Containers, no Queues, no VPS, and no mandatory R2.
 
 ```mermaid
-flowchart TD
-  Mobile["Android (Compose + Predictive Back + Whisper ASR) / iOS (SwiftUI)"] <-->|HTTPS / WSS| Worker["Cloudflare Worker Relay (Hono + OpenAPI 3.1)"]
-  Web["Web Console & Public Feedback (/f/:slug)"] <-->|HTTPS / WSS| Worker
-  Worker <--> D1[("Cloudflare D1 SQLite")]
-  Worker <--> DO["WorkspaceHubDO (SQLite DO + WS Hibernation)"]
-  Worker --> GW["Optional Cloud AI Gateway (AES-256-GCM + SSRF Guard)"]
-  GW --> External["User-Configured External Model APIs"]
-  DO <-->|"Outbound WSS Only (No Inbound Ports)"| Runner["Kumepo Runner CLI (User's Computer / Server)"]
-  Runner --> Adapters["ACP JSON-RPC 2.0 · Codex · Claude Code · OpenCode · Gemini"]
-  Adapters --> Worktree["Authorized Project · Isolated Git Worktree · Local Tests"]
+flowchart LR
+  Clients["Android / iOS / Web / Public /f/:slug"] <-->|HTTPS / WSS| Relay["Cloudflare Worker + D1 + SQLite DO"]
+  Relay -.->|Optional Encrypted Proxy| LLM["User External AI APIs"]
+  Relay <-->|Outbound WSS Only| Runner["Kumepo Runner (User Device)"]
+  Runner --> Agents["ACP / Codex / Claude / Git Worktree"]
 ```
 
-### Strict Execution & Cost Boundaries
 - **Cloudflare handles**: authentication, durable D1 storage, local-first cursor sync, WebSocket Hibernation real-time relay, and optional Cloud AI Gateway forwarding of user-configured external model APIs.
 - **User devices (`Kumepo Runner`) handle**: all Coding Agents, repository writes, shell execution, builds, bug reproduction, and tests—with canonical `realpath` containment and isolated Git Worktrees protecting uncommitted local edits.
-- **Target Cloudflare cost**: **\$0/month** within official Cloudflare Free Plan quotas. *(External AI API fees, electricity, optional R2, and app store accounts are separate.)*
+- **Target Cloudflare cost**: **\$0/month** within official Cloudflare Free Plan quotas (external model API fees, electricity, optional R2, and app store accounts are separate). Full topology details: [`docs/architecture.md`](./docs/architecture.md).
 
 ---
 
-## 🤖 Agent One-Click Deployment Prompt (English)
+## Mascot: Pepo
+
+**Pepo** is Kumepo's original 2D abstract bear mascot (`packages/mascot`). Every animation reflects real runtime state—never simulated progress—and honors `prefers-reduced-motion` plus a toggle to hide decorations.
+
+| <img src="./packages/mascot/assets/pepo-idle.svg" width="44" alt="Pepo Idle"/> | <img src="./packages/mascot/assets/pepo-recording.svg" width="44" alt="Pepo Recording"/> | <img src="./packages/mascot/assets/pepo-organizing.svg" width="44" alt="Pepo Organizing"/> | <img src="./packages/mascot/assets/pepo-coding.svg" width="44" alt="Pepo Coding"/> | <img src="./packages/mascot/assets/pepo-verifying.svg" width="44" alt="Pepo Verifying"/> | <img src="./packages/mascot/assets/pepo-approval.svg" width="44" alt="Pepo Approval"/> | <img src="./packages/mascot/assets/pepo-celebrating.svg" width="44" alt="Pepo Celebrating"/> | <img src="./packages/mascot/assets/pepo-offline.svg" width="44" alt="Pepo Offline"/> |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Idle | Recording | Organizing | Coding | Verifying | Approval | Celebrating | Offline |
+
+---
+
+## Agent One-Click Deployment Prompt (English)
 
 Paste this prompt into **Claude Code**, **Codex**, **Gemini CLI**, **Antigravity**, or any coding agent to deploy Kumepo to your own Cloudflare Free account and connect your local coding agents:
 
@@ -90,9 +91,9 @@ Return the backend URL, web URL, pairing instructions/QR code, supported agents/
 Perform every supported deployment step now. Do not merely describe deployment. Target $0/month Cloudflare infrastructure cost within current free quotas; external model costs are separate.
 ```
 
-## 🤖 Agent 一键部署 Prompt（中文）
+## Agent 一键部署 Prompt（中文）
 
-将以下 Prompt 直接发给你的 Coding Agent，即可自主部署到你自己的 Cloudflare 免费套餐账户并连接本机 Coding Agent：
+将以下 Prompt 发给你的 Coding Agent，即可自主部署到你自己的 Cloudflare 免费套餐账户并连接本机 Coding Agent：
 
 ```text
 请将 Kumepo（https://github.com/TingYuNya/Kumepo）部署到我自己的 Cloudflare 账户，并连接我电脑上已有的 Coding Agent。
@@ -107,10 +108,10 @@ Cloudflare 只负责认证、中继、同步、存储，以及我明确配置的
 
 ---
 
-## 🚀 Manual Self-Hosting (Cloudflare Free Plan)
+## Manual Self-Hosting (Cloudflare Free Plan)
 
 ### Prerequisites
-- **Node.js >= 22.0** (uses built-in `node:sqlite`, Web Crypto, ESM) & **npm >= 10**
+- **Node.js >= 22.0** (built-in `node:sqlite`, Web Crypto, ESM) and **npm >= 10**
 - **Git** (for isolated Runner Git Worktrees)
 - A free **Cloudflare** account
 
@@ -131,7 +132,7 @@ npx wrangler login
 npx wrangler d1 create kumepo-db
 # Copy the returned database_id into wrangler.jsonc
 
-# Set high-entropy secrets via stdin (never commit secrets or .dev.vars!)
+# Set high-entropy secrets via stdin (never commit secrets or .dev.vars)
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))" | npx wrangler secret put KUMEPO_MASTER_KEY
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))" | npx wrangler secret put KUMEPO_SESSION_SECRET
 node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))" | npx wrangler secret put KUMEPO_BOOTSTRAP_TOKEN
@@ -148,8 +149,8 @@ npm run setup -- \
 > The bootstrap endpoint (`/api/v1/setup/claim`) locks permanently after the first successful Owner claim.
 
 ### 4. Configure OAuth Login (Optional)
-Each self-hosted instance uses its own OAuth App credentials (never shares a third-party OAuth client):
-- **GitHub OAuth App** *(Login only, `read:user`; strictly separated from GitHub App repo access)*:
+Each self-hosted instance configures its own OAuth App credentials:
+- **GitHub OAuth App** *(Login only, `read:user`; separated from GitHub App repo access)*:
   - Callback: `https://<your-worker-url>/api/v1/auth/github/callback`
   - Secrets: `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`
 - **Google OIDC Client** *(PKCE + state + nonce)*:
@@ -158,16 +159,16 @@ Each self-hosted instance uses its own OAuth App credentials (never shares a thi
 
 ---
 
-## 💻 Kumepo Runner CLI
+## Kumepo Runner CLI
 
 ```bash
-# Detect locally installed Coding Agents & real capabilities
+# Detect locally installed Coding Agents & capabilities
 npm run runner -- agents
 
 # Run a harmless real ACP JSON-RPC 2.0 + Git Worktree self-test in a temporary directory
 npm run runner -- test-run
 
-# Pair this workstation with your self-hosted Kumepo Relay (Ed25519 keypair + 5-min single-use code)
+# Pair this workstation with your Kumepo Relay (Ed25519 keypair + 5-min single-use code)
 npm run runner -- pair --url https://<your-worker-url> --code <PAIR_CODE> --name "My Workstation"
 
 # Explicitly allowlist a local repository (cloud admins cannot access unapproved directories)
@@ -188,22 +189,22 @@ npm run runner -- start
 
 ---
 
-## 📱 Mobile, Web & Ecosystem Modules
+## Modules Overview
 
-| Module | Directory | Tech Stack & Highlights | Build / Status |
+| Module | Directory | Highlights | Status |
 |---|---|---|---|
-| **Cloudflare Relay** | [`cloud/`](./cloud) | Hono + D1 (`0001_initial_schema.sql`) + `WorkspaceHubDO` SQLite Hibernation + OpenAPI 3.1 (`/api/v1/openapi.json`) | Verified (`wrangler deploy --dry-run`: 122.7 KiB gzip) |
-| **Kumepo Runner** | [`runner/`](./runner) | Node 22 SQLite + Ed25519 + Realpath Guard + Git Worktrees + ACP / Codex / Claude / OpenCode / Gemini adapters | Verified (Real ACP E2E & `codex`/`claude` detection) |
+| **Cloudflare Relay** | [`cloud/`](./cloud) | Hono + D1 (`0001_initial_schema.sql`) + `WorkspaceHubDO` SQLite Hibernation + OpenAPI 3.1 (`/api/v1/openapi.json`) | Verified (`wrangler deploy --dry-run`: 126.1 KiB gzip) |
+| **Kumepo Runner** | [`runner/`](./runner) | Node 22 SQLite + Ed25519 + Realpath Guard + Git Worktrees + ACP / Codex / Claude / OpenCode / Gemini adapters | Verified (Real ACP E2E & local CLI detection) |
 | **Web Console** | [`apps/web`](./apps/web) | React 19 + Vite + Live WSS + AI Drafts + Bug Center + Kanban/List + Light/Dark + Pepo | Verified (`vite build`) |
-| **Public Feedback** | [`apps/feedback`](./apps/feedback) | Standalone `/f/:slug` form + client EXIF strip & WebP compression + opaque token status check | Verified (`vite build`) |
-| **Native Android** | [`apps/android`](./apps/android) | Kotlin + Jetpack Compose + **True Android Predictive Back** (`NavHost` + `PredictiveBackHandler` + `enableOnBackInvokedCallback`) + Foldable Two-Pane + Glance Widgets + Quick Settings Tile + Share Sheet + Offline `whisper.cpp` Model Manager + Keystore | Verified (`gradle testDebugUnitTest assembleDebug`, builds cleanly locally; APK excluded from Git) |
+| **Public Feedback** | [`apps/feedback`](./apps/feedback) | Standalone `/f/:slug` form + client EXIF strip & WebP compression + opaque token status lookup | Verified (`vite build`) |
+| **Native Android** | [`apps/android`](./apps/android) | Kotlin + Jetpack Compose + True Android Predictive Back (`NavHost` + `PredictiveBackHandler` + `enableOnBackInvokedCallback`) + Foldable Two-Pane + Glance Widgets + Quick Settings Tile + Share Sheet + Offline `whisper.cpp` Model Manager + Keystore | Verified (`gradle testDebugUnitTest assembleDebug`; APK excluded from Git) |
 | **Native iOS** | [`apps/ios`](./apps/ios) | SwiftUI + `NavigationStack` + Keychain + `AppIntents` / Siri Shortcuts + `whisper.cpp` bridge | Source & XcodeGen `project.yml` delivered (macOS/Xcode signing pending) |
 | **Desktop GUI** | [`apps/desktop`](./apps/desktop) | Tauri v2 companion shell wrapping Web Console + system tray + Runner status bridge | Scaffold delivered |
 | **SDK & MCP Server** | [`sdk/`](./sdk) | `@kumepo/sdk` (typed client + extension manifest schema) & `@kumepo/mcp-server` (stdio JSON-RPC 2.0) | Verified (`tsc` + stdio `initialize`/`tools/list`) |
 
 ---
 
-## 🔒 Security & Privacy Boundaries
+## Security and Privacy
 
 - **Server-Side Tenant Isolation**: Every route, attachment download, D1 query, and WebSocket message enforces `workspace_id` and RBAC permissions.
 - **AES-256-GCM Provider Encryption & Rotation**: Cloud Gateway API keys are encrypted at rest with per-record 96-bit IVs, `AAD = instance|workspace|provider|key_version`, and `/providers/rotate-keys` rotation support. Raw keys are never returned or logged.
@@ -214,7 +215,7 @@ npm run runner -- start
 
 ---
 
-## 📚 Documentation
+## Documentation
 
 - Product Baseline Spec: [`docs/product-spec.md`](./docs/product-spec.md)
 - Requirements Traceability Matrix: [`docs/requirements-traceability.md`](./docs/requirements-traceability.md)
@@ -228,7 +229,7 @@ npm run runner -- start
 
 ---
 
-## 📜 License
+## License
 
 Kumepo is source-available under the **[PolyForm Noncommercial License 1.0.0](./LICENSE)** (`PolyForm-Noncommercial-1.0.0`):
 - **Free for noncommercial use** (personal study, hobby projects, research, and qualifying noncommercial organizations as defined in [`LICENSE`](./LICENSE)).
