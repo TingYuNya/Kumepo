@@ -193,6 +193,7 @@ fun AgentScreen(
     settings: AppSettings,
     state: AgentState,
     dispatchPrompt: String?,
+    dispatchTargetProjectId: String? = null,
     onDispatchConsumed: () -> Unit,
     onSwitchWorkspace: (RelayClient.Workspace) -> Unit,
     onOpenPairing: () -> Unit,
@@ -206,9 +207,10 @@ fun AgentScreen(
     var busyApproval by remember { mutableStateOf<String?>(null) }
     val expandedProjects = remember { mutableStateMapOf<String, Boolean>() }
 
-    LaunchedEffect(dispatchPrompt) {
+    LaunchedEffect(dispatchPrompt, dispatchTargetProjectId) {
         if (dispatchPrompt != null && settings.isConnected) {
-            dispatchProjectId = settings.lastProjectId.ifBlank { state.projects.firstOrNull()?.id }
+            dispatchProjectId = dispatchTargetProjectId?.takeIf { it.isNotBlank() }
+                ?: settings.lastProjectId.ifBlank { state.projects.firstOrNull()?.id }
             showDispatch = true
         }
     }

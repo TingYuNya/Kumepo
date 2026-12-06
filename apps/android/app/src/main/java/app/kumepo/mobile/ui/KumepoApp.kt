@@ -133,6 +133,7 @@ fun KumepoAndroidApp(
         var editing by remember { mutableStateOf<LocalTask?>(null) }
         var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
         var dispatchPrompt by remember { mutableStateOf<String?>(null) }
+        var dispatchProjectId by remember { mutableStateOf<String?>(null) }
         var captureText by remember { mutableStateOf<String?>(null) }
         var captureKind by remember { mutableStateOf<String?>(null) }
         var captureRecord by remember { mutableStateOf(false) }
@@ -197,8 +198,17 @@ fun KumepoAndroidApp(
             if (expanded) selectedId = task.id else editing = task
         }
 
-        fun dispatch(task: LocalTask) {
+        fun dispatch(task: LocalTask, targetProjectId: String? = null) {
             editing = null
+            if (!settings.isConnected) {
+                message("请先在「我的」中连接实例并配对电脑")
+                nav.navigateTab("me")
+                return
+            }
+            dispatchProjectId = targetProjectId ?: settings.lastProjectId.takeIf { it.isNotBlank() }
+            if (!targetProjectId.isNullOrBlank()) {
+                settings.updateLastProject(targetProjectId)
+            }
             dispatchPrompt = buildString {
                 append(task.title)
                 if (task.description.isNotBlank()) append("\n\n").append(task.description)
@@ -262,13 +272,14 @@ fun KumepoAndroidApp(
                 popExitTransition = { fadeOut(tween((navDur * 0.75f).toInt(), easing = fluidEase)) },
             ) {
                 composable("plan") {
-                    ListDetail(expanded, store, selectedId, settings, ::delete, ::dispatch) {
+                    ListDetail(expanded, store, selectedId, settings, ::delete, { dispatch(it) }) {
                         PlanScreen(
                             store = store,
                             settings = settings,
                             agent = agent,
                             onOpenTask = ::openTask,
                             onToggle = ::toggle,
+                            onDispatchTask = ::dispatch,
                             onConvertItem = ::convertCaptureItem,
                             onDeleteItem = ::deleteCaptureItem,
                             onOpenAgent = { nav.navigateTab("agent") },
@@ -281,7 +292,8 @@ fun KumepoAndroidApp(
                         settings = settings,
                         state = agent,
                         dispatchPrompt = dispatchPrompt,
-                        onDispatchConsumed = { dispatchPrompt = null },
+                        dispatchTargetProjectId = dispatchProjectId,
+                        onDispatchConsumed = { dispatchPrompt = null; dispatchProjectId = null },
                         onSwitchWorkspace = { ws ->
                             val url = settings.backendUrl ?: return@AgentScreen
                             settings.saveConnection(url, ws.id, ws.name, settings.userName)
@@ -424,7 +436,7 @@ fun KumepoAndroidApp(
                         inboxBadgeCount = store.items.size,
                         approvalBadgeCount = agent.approvals.size,
                         menuOpen = arcMenuOpen,
-                        onToggleMenu = { arcMenuOpen = !arcMenuOpen },
+                        onOpenMenu = { arcMenuOpen = true },
                         onCloseMenu = { arcMenuOpen = false },
                         onSelectRoute = { nav.navigateTab(it) },
                         onNewText = { openCapture(kind = "todo") },

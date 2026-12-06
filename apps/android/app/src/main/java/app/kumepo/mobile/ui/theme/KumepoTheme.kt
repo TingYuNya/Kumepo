@@ -3,7 +3,6 @@ package app.kumepo.mobile.ui.theme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -296,8 +294,7 @@ fun KumepoTheme(
 enum class ButtonVariant { Primary, Secondary, Ghost, Danger, Tonal }
 
 /**
- * Duolingo-style tactile 3D button: crisp top face + solid 4dp bottom lip that physically
- * depresses 3dp on press (collapses smoothly under Reduce Motion).
+ * Clean flat rounded button (zero drop shadow, zero dark bottom lip) with smooth press feedback.
  */
 @Composable
 fun KumepoButton(
@@ -310,92 +307,64 @@ fun KumepoButton(
     compact: Boolean = false,
 ) {
     val c = LocalKumepoColors.current
-    val reduce = LocalReduceMotion.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
 
-    val lipHeight = when {
-        variant == ButtonVariant.Ghost -> 0.dp
-        compact -> 3.dp
-        else -> 4.dp
-    }
-    val pressOffset by animateDpAsState(
-        targetValue = if (pressed && enabled && !reduce && lipHeight > 0.dp) (lipHeight - 1.dp) else 0.dp,
-        animationSpec = tween(durationMillis = if (reduce) 0 else 110, easing = KumepoFluidEase),
-        label = "duo_btn",
-    )
-
     val faceBg: Color
-    val lipBg: Color
+    val pressedBg: Color
     val fg: Color
     val borderColor: Color?
     when (variant) {
         ButtonVariant.Primary -> {
-            faceBg = c.accent; lipBg = c.accentPressed; fg = c.onAccent; borderColor = null
+            faceBg = c.accent; pressedBg = c.accentPressed; fg = c.onAccent; borderColor = null
         }
         ButtonVariant.Danger -> {
-            faceBg = c.dangerSoft; lipBg = c.danger.copy(alpha = 0.35f); fg = c.danger; borderColor = c.danger.copy(alpha = 0.3f)
+            faceBg = c.dangerSoft; pressedBg = c.danger.copy(alpha = 0.22f); fg = c.danger; borderColor = c.danger.copy(alpha = 0.35f)
         }
         ButtonVariant.Tonal -> {
-            faceBg = c.accentSoft; lipBg = c.accentSoftLip; fg = c.accent; borderColor = c.accentSoftLip
+            faceBg = c.accentSoft; pressedBg = c.accentSoftLip; fg = c.accent; borderColor = c.accentSoftLip
         }
         ButtonVariant.Secondary -> {
-            faceBg = c.surface; lipBg = c.cardLip; fg = c.inkPrimary; borderColor = c.hairline
+            faceBg = c.surface; pressedBg = c.surfaceMuted; fg = c.inkPrimary; borderColor = c.hairline
         }
         ButtonVariant.Ghost -> {
-            faceBg = if (pressed) c.surfaceMuted else Color.Transparent; lipBg = Color.Transparent; fg = c.inkSecondary; borderColor = null
+            faceBg = Color.Transparent; pressedBg = c.surfaceMuted; fg = c.inkSecondary; borderColor = null
         }
     }
 
-    val minFaceH = if (compact) 40.dp else 48.dp
-    Box(
-        propagateMinConstraints = true,
+    val activeBg = if (!enabled) faceBg.copy(alpha = 0.45f) else if (pressed) pressedBg else faceBg
+    val minFaceH = if (compact) 42.dp else 48.dp
+
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .defaultMinSize(minHeight = minFaceH + lipHeight)
+            .defaultMinSize(minHeight = minFaceH)
             .clip(KumepoShapes.control)
+            .background(activeBg)
+            .then(if (borderColor != null) Modifier.border(1.5.dp, borderColor, KumepoShapes.control) else Modifier)
             .clickable(
                 interactionSource = source,
                 indication = null,
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
-            ),
-    ) {
-        if (lipHeight > 0.dp) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .padding(top = lipHeight)
-                    .clip(KumepoShapes.control)
-                    .background(if (enabled) lipBg else lipBg.copy(alpha = 0.4f)),
             )
+            .padding(horizontal = if (compact) 14.dp else 20.dp),
+    ) {
+        val tint = if (enabled) fg else fg.copy(alpha = 0.55f)
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (compact) 18.dp else 20.dp))
+            if (text.isNotEmpty()) Spacer(Modifier.width(7.dp))
         }
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .offset(y = pressOffset)
-                .padding(bottom = lipHeight)
-                .defaultMinSize(minHeight = minFaceH)
-                .clip(KumepoShapes.control)
-                .background(if (enabled) faceBg else faceBg.copy(alpha = 0.45f))
-                .then(if (borderColor != null) Modifier.border(2.dp, borderColor, KumepoShapes.control) else Modifier)
-                .padding(horizontal = if (compact) 14.dp else 20.dp),
-        ) {
-            val tint = if (enabled) fg else fg.copy(alpha = 0.55f)
-            if (icon != null) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (compact) 19.dp else 21.dp))
-                if (text.isNotEmpty()) Spacer(Modifier.width(7.dp))
-            }
-            if (text.isNotEmpty()) {
-                Text(
-                    text = text,
-                    color = tint,
-                    fontSize = if (compact) 15.sp else 16.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-            }
+        if (text.isNotEmpty()) {
+            Text(
+                text = text,
+                color = tint,
+                fontSize = if (compact) 14.5.sp else 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
         }
     }
 }

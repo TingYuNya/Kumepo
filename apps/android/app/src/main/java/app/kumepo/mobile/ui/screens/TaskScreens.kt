@@ -53,6 +53,7 @@ import app.kumepo.mobile.data.LocalTask
 import app.kumepo.mobile.ui.Dates
 import app.kumepo.mobile.ui.KumepoStore
 import app.kumepo.mobile.ui.components.EmptyState
+import app.kumepo.mobile.ui.components.FlippableTaskCard
 import app.kumepo.mobile.ui.components.QuickAddRow
 import app.kumepo.mobile.ui.components.TaskRow
 import app.kumepo.mobile.ui.mascot.PepoMascot
@@ -70,6 +71,45 @@ import app.kumepo.mobile.ui.theme.SegmentedControl
 import app.kumepo.mobile.ui.theme.StatusBadge
 import app.kumepo.mobile.ui.theme.Tone
 import java.time.LocalDate
+
+private fun LazyListScope.flippableCardGroup(
+    key: String,
+    title: String,
+    tasks: List<LocalTask>,
+    projects: List<app.kumepo.mobile.data.RelayClient.Project>,
+    defaultProjectId: String,
+    isConnected: Boolean,
+    showDate: Boolean,
+    onToggle: (LocalTask) -> Unit,
+    onUpdateDescription: (LocalTask, String) -> Unit,
+    onOpen: (LocalTask) -> Unit,
+    onDispatch: (LocalTask, String?) -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    if (tasks.isEmpty()) return
+    item(key = "h_$key") {
+        if (title.isNotEmpty()) {
+            SectionHeader(title, count = tasks.size, modifier = Modifier.padding(top = 12.dp)) { trailing?.invoke() }
+        } else {
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+    items(tasks.size, key = { idx -> "fc_${key}_${tasks[idx].id}" }) { idx ->
+        val t = tasks[idx]
+        FlippableTaskCard(
+            task = t,
+            projects = projects,
+            defaultProjectId = defaultProjectId,
+            isConnected = isConnected,
+            showDate = showDate,
+            onConfirmComplete = { onToggle(t) },
+            onUpdateDescription = { desc -> onUpdateDescription(t, desc) },
+            onOpenEditor = { onOpen(t) },
+            onDispatchToProject = { projectId -> onDispatch(t, projectId) },
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+    }
+}
 
 private fun LazyListScope.taskGroup(
     key: String,
@@ -117,6 +157,7 @@ fun PlanScreen(
     agent: AgentState,
     onOpenTask: (LocalTask) -> Unit,
     onToggle: (LocalTask) -> Unit,
+    onDispatchTask: (LocalTask, String?) -> Unit,
     onConvertItem: (LocalCaptureItem) -> Unit,
     onDeleteItem: (LocalCaptureItem) -> Unit,
     onOpenAgent: () -> Unit,
@@ -214,15 +255,37 @@ fun PlanScreen(
                 item(key = "quickadd_today") {
                     ListGroup { QuickAddRow("添加今天的任务") { store.addTask(it, today) } }
                 }
-                taskGroup(
-                    "overdue", "已逾期", overdue, settings.compactList, true, onToggle, onOpenTask,
+                flippableCardGroup(
+                    key = "overdue",
+                    title = "已逾期",
+                    tasks = overdue,
+                    projects = agent.projects,
+                    defaultProjectId = settings.lastProjectId,
+                    isConnected = settings.isConnected,
+                    showDate = true,
+                    onToggle = onToggle,
+                    onUpdateDescription = { t, desc -> store.updateTask(t.copy(description = desc)) },
+                    onOpen = onOpenTask,
+                    onDispatch = onDispatchTask,
                     trailing = {
                         TextButton(onClick = { overdue.forEach { store.updateTask(it.copy(allDayDate = today.toString())) } }) {
                             Text("全部移到今天", fontSize = 13.sp, color = c.accent)
                         }
                     },
                 )
-                taskGroup("today", "今天", todayOpen, settings.compactList, false, onToggle, onOpenTask)
+                flippableCardGroup(
+                    key = "today",
+                    title = "今天",
+                    tasks = todayOpen,
+                    projects = agent.projects,
+                    defaultProjectId = settings.lastProjectId,
+                    isConnected = settings.isConnected,
+                    showDate = false,
+                    onToggle = onToggle,
+                    onUpdateDescription = { t, desc -> store.updateTask(t.copy(description = desc)) },
+                    onOpen = onOpenTask,
+                    onDispatch = onDispatchTask,
+                )
                 if (todayOpen.isEmpty() && overdue.isEmpty()) {
                     item(key = "empty_today") {
                         ListGroup(Modifier.padding(top = 12.dp)) {
@@ -334,7 +397,19 @@ fun PlanScreen(
                         }
                         listOf("已逾期", "今天", "明天", "未来 7 天", "以后", "无日期").forEach { g ->
                             val items = groups[g].orEmpty().sortedBy { it.allDayDate ?: "9999" }
-                            taskGroup("all_$g", g, items, compact, g !in setOf("今天", "明天", "无日期"), onToggle, onOpenTask)
+                            flippableCardGroup(
+                                key = "all_$g",
+                                title = g,
+                                tasks = items,
+                                projects = agent.projects,
+                                defaultProjectId = settings.lastProjectId,
+                                isConnected = settings.isConnected,
+                                showDate = g !in setOf("今天", "明天", "无日期"),
+                                onToggle = onToggle,
+                                onUpdateDescription = { t, desc -> store.updateTask(t.copy(description = desc)) },
+                                onOpen = onOpenTask,
+                                onDispatch = onDispatchTask,
+                            )
                         }
                         if (list.isEmpty()) item(key = "empty_all") { EmptyHint(searchQuery.isNotBlank()) }
                     }
@@ -346,7 +421,20 @@ fun PlanScreen(
                             else -> all.filter { it.status == "done" }.sortedByDescending { it.updatedAt }
                         }.filter(matches)
                         if (list.isEmpty()) item(key = "empty_all_f") { EmptyHint(searchQuery.isNotBlank()) }
-                        else taskGroup("all_$allFilter", "", list, compact || allFilter == "done", allFilter != "nodate", onToggle, onOpenTask)
+                        else if (allFilter == "done") taskGroup("all_done", "", list, true, true, onToggle, onOpenTask)
+                        else flippableCardGroup(
+                            key = "all_$allFilter",
+                            title = "",
+                            tasks = list,
+                            projects = agent.projects,
+                            defaultProjectId = settings.lastProjectId,
+                            isConnected = settings.isConnected,
+                            showDate = allFilter != "nodate",
+                            onToggle = onToggle,
+                            onUpdateDescription = { t, desc -> store.updateTask(t.copy(description = desc)) },
+                            onOpen = onOpenTask,
+                            onDispatch = onDispatchTask,
+                        )
                     }
                 }
             }
