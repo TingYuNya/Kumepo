@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -194,6 +195,7 @@ fun KumepoTactileButton(
     )
 
     Box(
+        propagateMinConstraints = true,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(KumepoButtonShape)
@@ -215,6 +217,7 @@ fun KumepoTactileButton(
         )
         // Top tactile face
         Row(
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .offset(y = pressOffset)

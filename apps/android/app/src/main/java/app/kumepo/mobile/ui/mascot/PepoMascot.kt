@@ -111,7 +111,7 @@ fun PepoMascot(
             style = stroke,
         )
 
-        // Snout & nose
+        // Snout, nose & gentle smile
         drawOval(
             color = snoutFill,
             topLeft = Offset(47f * u, 54.5f * u + yShift),
@@ -128,6 +128,11 @@ fun PepoMascot(
             topLeft = Offset(55.8f * u, 57.7f * u + yShift),
             size = Size(8.4f * u, 5.6f * u),
         )
+        val smilePath = Path().apply {
+            moveTo(56.5f * u, 66.5f * u + yShift)
+            quadraticTo(60f * u, 69.8f * u + yShift, 63.5f * u, 66.5f * u + yShift)
+        }
+        drawPath(smilePath, ink, style = Stroke(width = 2.1f * u, cap = StrokeCap.Round))
 
         // Blush cheeks
         drawOval(
