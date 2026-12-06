@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="64" height="64" aria-hidden="true">
+  <!-- Studio microphone capsule -->
+  <rect x="9.8" y="4" width="9.8" height="14.6" rx="4.9" fill="#E46442" />
+  <rect x="12.2" y="6.6" width="2.4" height="5.5" rx="1.2" fill="#FFFFFF" opacity="0.45" />
+  <!-- U-cradle + stand -->
+  <path d="M7.2 13.8 C7.2 19.2 10.5 22.4 14.7 22.4 C18.9 22.4 22.2 19.2 22.2 13.8" fill="none" stroke="#C24A2B" stroke-width="2.6" stroke-linecap="round" />
+  <path d="M14.7 22.4 V27.2 M10.6 27.2 H18.8" fill="none" stroke="#C24A2B" stroke-width="2.6" stroke-linecap="round" />
+  <!-- Live warm sound wave arcs -->
+  <path d="M24.2 9.2 C25.9 11 25.9 14.2 24.2 16" fill="none" stroke="#F5B832" stroke-width="2.4" stroke-linecap="round" />
+  <path d="M27.3 6.8 C30 9.8 30 15.4 27.3 18.4" fill="none" stroke="#F5B832" stroke-width="2.4" stroke-linecap="round" opacity="0.78" />
+</svg>

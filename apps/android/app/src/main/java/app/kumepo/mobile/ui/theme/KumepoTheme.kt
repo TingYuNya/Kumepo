@@ -51,12 +51,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Kumepo Design System v5 "Duolingo-Inspired Warm Macaron" for Jetpack Compose.
+ * Kumepo Design System v7 "Warm Apricot-Coral & Honey Macaron" for Jetpack Compose.
  *
- * Strictly ZERO purple and ZERO blue anywhere.
- * Combines Duolingo's unmistakable tactile 3D-lip geometry (2dp crisp border + 4dp solid bottom lip
- * that physically depresses on press, generous typography, unit banner, speech bubble, chunky dock)
- * with a fresh warm macaron palette (Matcha Leaf Green, Milk White, Honey Yellow, Peach, Strawberry, Caramel).
+ * Strictly ZERO purple, ZERO blue, and ZERO green anywhere.
+ * Combines tactile 3D-lip geometry with a warm bakery macaron palette
+ * (Apricot Coral, Almond Milk Cream, Meringue White, Honey Butter, Strawberry Rose, Caramel Biscuit)
+ * and a floating pill dock with a detached circular semi-arc capture trigger.
  */
 @Immutable
 data class KumepoColors(
@@ -675,4 +675,4 @@ fun CodeBlock(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
     }
 }
 
-val ContentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 108.dp)
+val ContentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp)

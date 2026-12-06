@@ -11,8 +11,10 @@ import {
   serializeIntentDeepLink,
 } from "@kumepo/intent-protocol";
 import {
+  KUMEPO_ICON_NAMES,
   PEPO_STATE_LABELS,
   renderKumepoAppIconSvg,
+  renderKumepoIconSvg,
   renderPepoSvg,
   type PepoState,
 } from "@kumepo/mascot";
@@ -48,6 +50,14 @@ describe("Kumepo Brand, Design System WCAG Contrast & Pepo Mascot (UI-01)", () =
       expect(reduced).not.toContain("pepo-pulse");
     }
     expect(renderKumepoAppIconSvg()).toContain("Kumepo App Icon");
+    expect(KUMEPO_ICON_NAMES).toHaveLength(7);
+    for (const icon of KUMEPO_ICON_NAMES) {
+      const activeSvg = renderKumepoIconSvg(icon, { active: true, darkMode: false });
+      const darkSvg = renderKumepoIconSvg(icon, { active: true, darkMode: true });
+      expect(activeSvg).toContain("<svg");
+      expect(activeSvg).toContain("</svg>");
+      expect(darkSvg).toContain("<svg");
+    }
   });
 
   it("round-trips Intent Gateway deep links and enforces unlock confirmation for sensitive actions", () => {

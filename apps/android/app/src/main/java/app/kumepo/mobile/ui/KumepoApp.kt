@@ -9,19 +9,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -29,20 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.Inbox
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SmartToy
-import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -51,13 +34,9 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -67,10 +46,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,41 +63,39 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.kumepo.mobile.data.AppSettings
+import app.kumepo.mobile.data.LocalCaptureItem
 import app.kumepo.mobile.data.LocalTask
 import app.kumepo.mobile.data.SyncScheduler
 import app.kumepo.mobile.system.ParsedKumepoIntent
+import app.kumepo.mobile.ui.components.DockDestination
+import app.kumepo.mobile.ui.components.KumepoFloatingDockOverlay
+import app.kumepo.mobile.ui.components.KumepoNavIcon
+import app.kumepo.mobile.ui.components.KumepoNavIconKind
 import app.kumepo.mobile.ui.components.TaskDetailPane
 import app.kumepo.mobile.ui.components.TaskEditorSheet
 import app.kumepo.mobile.ui.screens.AgentScreen
 import app.kumepo.mobile.ui.screens.AgentState
 import app.kumepo.mobile.ui.screens.CaptureScreen
-import app.kumepo.mobile.ui.screens.InboxScreen
+import app.kumepo.mobile.ui.screens.PlanScreen
 import app.kumepo.mobile.ui.screens.SettingsScreen
-import app.kumepo.mobile.ui.screens.TasksScreen
-import app.kumepo.mobile.ui.screens.TodayScreen
 import app.kumepo.mobile.ui.theme.KumepoTheme
 import app.kumepo.mobile.ui.theme.LocalKumepoColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Kumepo Android — v3 "Calm Utility".
+ * Kumepo Android — v7 Warm Apricot-Coral & Honey Macaron with Floating Pill Navigation.
  *
- * Audience-driven structure (docs/product-spec.md §1.1, §4):
- *  - 今天 / 任务 / 收件箱 serve everyday Todo users with zero jargon; tasks are editable inline.
- *  - Agent is a real client of the user's own relay (runners, runs, approvals, dispatch).
- *  - 记录 FAB opens one capture surface for text, real voice recording, screenshots and clipboard.
- * Navigation Compose provides system Predictive Back; Material3 sheets handle back natively.
- * Expanded widths (foldables / tablets) switch to a NavigationRail with a list + detail pane.
+ * Structure:
+ *  - Floating Pill Dock (3 tabs): 计划 (今天 / 全部 / 灵感) · Agent (项目与模型选择 / Runner / 审批) · 我的 (Pepo 概览与设置)
+ *  - Detached Rightmost Circular `+` Button: expands a curved semi-arc radial selector (新建文本 / 快捷录音 / 截图).
+ *  - No floating bottom-right FAB covering task cards.
+ *  - Expanded widths (foldables / tablets) switch to a NavigationRail with list + detail panes.
  */
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
-
-private val TABS = listOf(
-    Tab("today", "今天", Icons.Outlined.Today),
-    Tab("tasks", "任务", Icons.AutoMirrored.Outlined.FactCheck),
-    Tab("inbox", "收件箱", Icons.Outlined.Inbox),
-    Tab("agent", "Agent", Icons.Outlined.SmartToy),
-    Tab("settings", "设置", Icons.Outlined.Settings),
+private val DOCK_TABS = listOf(
+    DockDestination("plan", "计划", KumepoNavIconKind.PLAN),
+    DockDestination("agent", "Agent", KumepoNavIconKind.AGENT),
+    DockDestination("me", "我的", KumepoNavIconKind.ME),
 )
 
 @Composable
@@ -154,9 +134,16 @@ fun KumepoAndroidApp(
         var captureText by remember { mutableStateOf<String?>(null) }
         var captureKind by remember { mutableStateOf<String?>(null) }
         var captureRecord by remember { mutableStateOf(false) }
+        var capturePickImage by remember { mutableStateOf(false) }
+        var arcMenuOpen by remember { mutableStateOf(false) }
         val expanded = widthSizeClass != WindowWidthSizeClass.Compact
 
-        fun message(text: String) { appScope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(text) } }
+        fun message(text: String) {
+            appScope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(text)
+            }
+        }
 
         fun toggle(task: LocalTask) {
             store.toggleDone(task)
@@ -182,6 +169,28 @@ fun KumepoAndroidApp(
             }
         }
 
+        fun convertCaptureItem(item: LocalCaptureItem) {
+            val body = (item.editedTranscript ?: item.machineTranscript ?: item.originalText).trim()
+            val fallback = when (item.sourceType) {
+                "voice" -> "处理语音记录"
+                "image" -> "处理截图记录"
+                else -> "处理记录"
+            }
+            val title = body.lineSequence().firstOrNull()?.take(120)?.ifBlank { null } ?: fallback
+            store.addTask(title, Dates.today(), description = body.removePrefix(title).trim())
+            store.deleteItem(item)
+            message("已转为今天的待办")
+        }
+
+        fun deleteCaptureItem(item: LocalCaptureItem) {
+            store.deleteItem(item)
+            appScope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val r = snackbar.showSnackbar("已删除灵感", actionLabel = "撤销")
+                if (r == SnackbarResult.ActionPerformed) store.saveItem(item)
+            }
+        }
+
         fun openTask(task: LocalTask) {
             if (expanded) selectedId = task.id else editing = task
         }
@@ -195,8 +204,17 @@ fun KumepoAndroidApp(
             nav.navigateTab("agent")
         }
 
-        fun openCapture(text: String? = null, kind: String? = null, record: Boolean = false) {
-            captureText = text; captureKind = kind; captureRecord = record
+        fun openCapture(
+            text: String? = null,
+            kind: String? = null,
+            record: Boolean = false,
+            pickImage: Boolean = false,
+        ) {
+            arcMenuOpen = false
+            captureText = text
+            captureKind = kind
+            captureRecord = record
+            capturePickImage = pickImage
             nav.navigate("capture") { launchSingleTop = true }
         }
 
@@ -208,13 +226,16 @@ fun KumepoAndroidApp(
                 "capture_voice" -> openCapture(i.text, "note", record = i.autoStartRecording)
                 "report_bug" -> openCapture(i.text, "bug")
                 "query_agent", "approve_task", "dispatch_agent" -> nav.navigateTab("agent")
-                "query_todos" -> nav.navigateTab("today")
+                "query_todos" -> nav.navigateTab("plan")
             }
         }
 
         // Live agent status while connected (polling keeps relay usage inside Free-tier limits).
         LaunchedEffect(settings.isConnected, settings.workspaceId) {
-            if (!settings.isConnected) { agent.clear(); return@LaunchedEffect }
+            if (!settings.isConnected) {
+                agent.clear()
+                return@LaunchedEffect
+            }
             SyncScheduler.ensurePeriodic(context)
             while (true) {
                 agent.refresh()
@@ -223,59 +244,33 @@ fun KumepoAndroidApp(
         }
 
         val backStack by nav.currentBackStackEntryAsState()
-        val route = backStack?.destination?.route ?: "today"
-        val isRoot = TABS.any { it.route == route }
-        val showFab = route in setOf("today", "tasks", "inbox")
+        val route = backStack?.destination?.route ?: "plan"
+        val isRoot = DOCK_TABS.any { it.route == route }
 
         val content: @Composable (Modifier) -> Unit = { mod ->
             NavHost(
                 navController = nav,
-                startDestination = "today",
+                startDestination = "plan",
                 modifier = mod,
                 enterTransition = { fadeIn(tween(160)) },
                 exitTransition = { fadeOut(tween(120)) },
                 popEnterTransition = { fadeIn(tween(160)) },
                 popExitTransition = { fadeOut(tween(120)) },
             ) {
-                composable("today") {
+                composable("plan") {
                     ListDetail(expanded, store, selectedId, settings, ::delete, ::dispatch) {
-                        TodayScreen(
+                        PlanScreen(
                             store = store,
                             settings = settings,
                             agent = agent,
                             onOpenTask = ::openTask,
                             onToggle = ::toggle,
+                            onConvertItem = ::convertCaptureItem,
+                            onDeleteItem = ::deleteCaptureItem,
                             onOpenAgent = { nav.navigateTab("agent") },
-                            onOpenCapture = { openCapture() },
+                            onOpenCapture = { kind, autoRec -> openCapture(kind = kind, record = autoRec) },
                         )
                     }
-                }
-                composable("tasks") {
-                    ListDetail(expanded, store, selectedId, settings, ::delete, ::dispatch) {
-                        TasksScreen(store, settings, onOpenTask = ::openTask, onToggle = ::toggle)
-                    }
-                }
-                composable("inbox") {
-                    InboxScreen(
-                        store = store,
-                        onConvert = { item ->
-                            val body = (item.editedTranscript ?: item.machineTranscript ?: item.originalText).trim()
-                            val fallback = when (item.sourceType) { "voice" -> "处理语音记录"; "image" -> "处理截图记录"; else -> "处理记录" }
-                            val title = body.lineSequence().firstOrNull()?.take(120)?.ifBlank { null } ?: fallback
-                            store.addTask(title, Dates.today(), description = body.removePrefix(title).trim())
-                            store.deleteItem(item)
-                            message("已转为今天的待办")
-                        },
-                        onDelete = { item ->
-                            store.deleteItem(item)
-                            appScope.launch {
-                                snackbar.currentSnackbarData?.dismiss()
-                                val r = snackbar.showSnackbar("已删除记录", actionLabel = "撤销")
-                                if (r == SnackbarResult.ActionPerformed) store.saveItem(item)
-                            }
-                        },
-                        onOpenCapture = { openCapture() },
-                    )
                 }
                 composable("agent") {
                     AgentScreen(
@@ -283,11 +278,11 @@ fun KumepoAndroidApp(
                         state = agent,
                         dispatchPrompt = dispatchPrompt,
                         onDispatchConsumed = { dispatchPrompt = null },
-                        onOpenSettings = { nav.navigateTab("settings") },
+                        onOpenSettings = { nav.navigateTab("me") },
                         onMessage = ::message,
                     )
                 }
-                composable("settings") {
+                composable("me") {
                     SettingsScreen(
                         settings = settings,
                         store = store,
@@ -308,38 +303,10 @@ fun KumepoAndroidApp(
                         initialText = captureText,
                         initialKind = captureKind,
                         autoRecord = captureRecord,
+                        autoPickImage = capturePickImage,
                         onClose = { nav.popBackStack() },
                         onSaved = { msg -> nav.popBackStack(); message(msg) },
                     )
-                }
-            }
-        }
-
-        val fab: @Composable () -> Unit = {
-            if (showFab) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 64.dp, height = 68.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button) { openCapture(kind = if (route == "inbox") "note" else null) },
-                ) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(c.accentPressed),
-                    )
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(c.accent),
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = "新记录", tint = c.onAccent, modifier = Modifier.size(30.dp))
-                    }
                 }
             }
         }
@@ -348,20 +315,48 @@ fun KumepoAndroidApp(
             Scaffold(
                 containerColor = c.canvas,
                 snackbarHost = { SnackbarHost(snackbar) },
-                floatingActionButton = fab,
             ) { pad ->
                 Row(Modifier.fillMaxSize().padding(pad)) {
                     if (isRoot) {
                         NavigationRail(containerColor = c.canvas, modifier = Modifier.statusBarsPadding()) {
-                            Spacer(Modifier.height(8.dp))
-                            Text("kumepo.", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary)
+                            Spacer(Modifier.height(10.dp))
+                            Text("kumepo.", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary)
+                            Spacer(Modifier.height(14.dp))
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(if (c.isDark) c.accent else Color(0xFFE46442))
+                                    .clickable(role = Role.Button) { openCapture(kind = "todo") },
+                            ) {
+                                KumepoNavIcon(KumepoNavIconKind.PLUS, active = true, size = 24.dp)
+                            }
                             Spacer(Modifier.height(16.dp))
-                            TABS.forEach { t ->
+                            DOCK_TABS.forEach { t ->
+                                val selected = route == t.route
+                                val badge = when (t.route) {
+                                    "plan" -> store.items.size
+                                    "agent" -> agent.approvals.size
+                                    else -> 0
+                                }
                                 NavigationRailItem(
-                                    selected = route == t.route,
+                                    selected = selected,
                                     onClick = { nav.navigateTab(t.route) },
-                                    icon = { TabIcon(t, store, agent) },
-                                    label = { Text(t.label, fontSize = 12.sp) },
+                                    icon = {
+                                        if (badge > 0) {
+                                            BadgedBox(badge = {
+                                                Badge(containerColor = c.accent, contentColor = c.onAccent) {
+                                                    Text(if (badge > 99) "99+" else "$badge", fontSize = 10.sp)
+                                                }
+                                            }) {
+                                                KumepoNavIcon(t.icon, active = selected, size = 26.dp)
+                                            }
+                                        } else {
+                                            KumepoNavIcon(t.icon, active = selected, size = 26.dp)
+                                        }
+                                    },
+                                    label = { Text(t.label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
                                     colors = NavigationRailItemDefaults.colors(
                                         selectedIconColor = c.accent,
                                         selectedTextColor = c.accent,
@@ -378,23 +373,37 @@ fun KumepoAndroidApp(
                 }
             }
         } else {
-            Scaffold(
-                containerColor = c.canvas,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                snackbarHost = { SnackbarHost(snackbar) },
-                floatingActionButton = fab,
-                bottomBar = {
-                    if (isRoot) {
-                        KumepoDockBar(
-                            currentRoute = route,
-                            store = store,
-                            agent = agent,
-                            onSelect = { nav.navigateTab(it) },
+            Box(Modifier.fillMaxSize().background(c.canvas)) {
+                Scaffold(
+                    containerColor = c.canvas,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    snackbarHost = {
+                        SnackbarHost(
+                            hostState = snackbar,
+                            modifier = Modifier
+                                .navigationBarsPadding()
+                                .padding(bottom = if (isRoot) 92.dp else 12.dp),
                         )
-                    }
-                },
-            ) { pad ->
-                content(Modifier.fillMaxSize().padding(pad).statusBarsPadding())
+                    },
+                ) { pad ->
+                    content(Modifier.fillMaxSize().padding(pad).statusBarsPadding())
+                }
+
+                if (isRoot) {
+                    KumepoFloatingDockOverlay(
+                        destinations = DOCK_TABS,
+                        currentRoute = route,
+                        inboxBadgeCount = store.items.size,
+                        approvalBadgeCount = agent.approvals.size,
+                        menuOpen = arcMenuOpen,
+                        onToggleMenu = { arcMenuOpen = !arcMenuOpen },
+                        onCloseMenu = { arcMenuOpen = false },
+                        onSelectRoute = { nav.navigateTab(it) },
+                        onNewText = { openCapture(kind = "todo") },
+                        onQuickVoice = { openCapture(kind = "note", record = true) },
+                        onPickScreenshot = { openCapture(kind = "bug", pickImage = true) },
+                    )
+                }
             }
         }
 
@@ -413,89 +422,6 @@ fun KumepoAndroidApp(
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun KumepoDockBar(
-    currentRoute: String,
-    store: KumepoStore,
-    agent: AgentState,
-    onSelect: (String) -> Unit,
-) {
-    val c = LocalKumepoColors.current
-    Surface(color = c.surface, modifier = Modifier.fillMaxWidth()) {
-        Column {
-            HorizontalDivider(color = c.hairline, thickness = 2.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TABS.forEach { t ->
-                    val selected = currentRoute == t.route
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 60.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) c.accentSoft else androidx.compose.ui.graphics.Color.Transparent)
-                            .then(if (selected) Modifier.border(2.dp, c.accent, RoundedCornerShape(14.dp)) else Modifier)
-                            .clickable(role = Role.Tab) { onSelect(t.route) }
-                            .padding(vertical = 7.dp),
-                    ) {
-                        TabIcon(
-                            t = t,
-                            store = store,
-                            agent = agent,
-                            tint = if (selected) c.accent else c.inkTertiary,
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = t.label,
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                            color = if (selected) c.accent else c.inkTertiary,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabIcon(t: Tab, store: KumepoStore, agent: AgentState, tint: androidx.compose.ui.graphics.Color? = null) {
-    val c = LocalKumepoColors.current
-    val badge = when (t.route) {
-        "inbox" -> store.items.size
-        "agent" -> agent.approvals.size
-        else -> 0
-    }
-    val icon: @Composable () -> Unit = {
-        if (tint != null) {
-            Icon(t.icon, contentDescription = t.label, tint = tint, modifier = Modifier.size(25.dp))
-        } else {
-            Icon(t.icon, contentDescription = t.label, modifier = Modifier.size(25.dp))
-        }
-    }
-    if (badge > 0) {
-        BadgedBox(badge = {
-            Badge(
-                containerColor = if (t.route == "agent") c.warning else c.accent,
-                contentColor = c.onAccent,
-            ) {
-                Text(if (badge > 99) "99+" else "$badge", fontSize = 10.sp)
-            }
-        }) { icon() }
-    } else {
-        icon()
     }
 }
 
@@ -530,7 +456,7 @@ private fun ListDetail(
 
 private fun NavHostController.navigateTab(route: String) {
     navigate(route) {
-        popUpTo("today") { saveState = true }
+        popUpTo("plan") { saveState = true }
         launchSingleTop = true
         restoreState = true
     }

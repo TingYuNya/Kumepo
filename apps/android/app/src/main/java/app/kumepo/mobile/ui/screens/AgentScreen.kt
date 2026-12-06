@@ -78,6 +78,8 @@ import kotlinx.coroutines.launch
 /** Live Agent state fetched from the user's own relay. Nothing here is simulated. */
 class AgentState(private val settings: AppSettings) {
     val client = RelayClient(settings)
+    val projects = mutableStateListOf<RelayClient.Project>()
+    val providers = mutableStateListOf<RelayClient.Provider>()
     val runners = mutableStateListOf<RelayClient.Runner>()
     val runs = mutableStateListOf<RelayClient.Run>()
     val approvals = mutableStateListOf<RelayClient.Approval>()
@@ -88,6 +90,17 @@ class AgentState(private val settings: AppSettings) {
     val activeRuns: Int get() = runs.count { it.status in ACTIVE }
     val onlineRunners: Int get() = runners.count { it.status == "online" && !it.revoked }
 
+    /** Real selectable models aggregated from paired Runner agents and Workspace Providers. */
+    val availableModels: List<String>
+        get() = buildList {
+            runners.filter { !it.revoked }.forEach { r ->
+                r.agents.forEach { a -> a.models.forEach { m -> if (m.isNotBlank() && m !in this) add(m) } }
+            }
+            providers.forEach { p ->
+                if (p.defaultModel.isNotBlank() && p.defaultModel !in this) add(p.defaultModel)
+            }
+        }
+
     suspend fun refresh() {
         val ws = settings.workspaceId ?: return
         if (!settings.isConnected) return
@@ -96,6 +109,10 @@ class AgentState(private val settings: AppSettings) {
             val r = client.runners(ws)
             val rs = client.runs(ws)
             val ap = client.approvals(ws, "pending")
+            val prjs = runCatching { client.projects(ws) }.getOrDefault(emptyList())
+            val prvs = runCatching { client.providers(ws) }.getOrDefault(emptyList())
+            projects.clear(); projects.addAll(prjs)
+            providers.clear(); providers.addAll(prvs)
             runners.clear(); runners.addAll(r)
             runs.clear(); runs.addAll(rs)
             approvals.clear(); approvals.addAll(ap)
@@ -103,7 +120,7 @@ class AgentState(private val settings: AppSettings) {
             lastUpdated = System.currentTimeMillis()
         } catch (e: RelayClient.ApiException) {
             error = when (e.code) {
-                401 -> "登录已过期，请在设置中重新连接。"
+                401 -> "登录已过期，请在「我的」中重新连接。"
                 403 -> "当前账号没有查看 Agent 的权限。"
                 else -> e.message ?: "加载失败"
             }
@@ -115,7 +132,8 @@ class AgentState(private val settings: AppSettings) {
     }
 
     fun clear() {
-        runners.clear(); runs.clear(); approvals.clear(); error = null; lastUpdated = null
+        projects.clear(); providers.clear(); runners.clear(); runs.clear(); approvals.clear()
+        error = null; lastUpdated = null
     }
 
     companion object {
@@ -163,23 +181,40 @@ fun AgentScreen(
     }
 
     if (!settings.isConnected) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            PageHeader("Agent")
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 120.dp),
+        ) {
+            PageHeader("Agent", eyebrow = "远程项目与模型协作")
             Column(Modifier.padding(horizontal = 16.dp)) {
+                // Project & Model selector preview (honest offline state — zero fake models/projects)
+                AgentContextSelectorCard(
+                    connected = false,
+                    projects = emptyList(),
+                    models = emptyList(),
+                    selectedProjectId = settings.lastProjectId,
+                    selectedModelId = settings.lastModelId,
+                    onSelectProject = settings::updateLastProject,
+                    onSelectModel = settings::updateLastModel,
+                    onOpenConnect = onOpenSettings,
+                )
+                Spacer(Modifier.height(14.dp))
                 ListGroup {
                     EmptyState(
                         title = "尚未连接实例",
-                        message = "Agent 在你自己的电脑或服务器上运行。连接自托管的 Kumepo Relay 后，这里会显示 Runner、运行记录和待审批操作。",
+                        message = "Agent 在你自己的电脑或服务器上运行。连接自托管的 Kumepo Relay 后，即可在这里切换真实项目、模型、查看运行日志与审批。",
                         state = PepoState.OFFLINE,
-                        actionLabel = "前往设置连接",
+                        actionLabel = "前往「我的」连接实例",
                         onAction = onOpenSettings,
                     )
                 }
-                SectionHeader("接入步骤")
+                SectionHeader("接入步骤", modifier = Modifier.padding(top = 12.dp))
                 ListGroup {
                     SetupStep(1, "部署 Relay", "按 README 用 Cloudflare 免费套餐部署 Worker + D1。")
                     GroupDivider(52.dp)
-                    SetupStep(2, "连接本机", "在「设置 › 自托管实例」填写地址与访问令牌。")
+                    SetupStep(2, "连接本机", "在底栏「我的 › 自托管实例」填写地址与访问令牌。")
                     GroupDivider(52.dp)
                     SetupStep(3, "配对电脑", "在电脑上运行下列命令，并授权项目目录。")
                     CodeBlock(Modifier.padding(start = 52.dp, end = 16.dp, bottom = 14.dp)) {
@@ -223,7 +258,20 @@ fun AgentScreen(
             }
         }
         item {
-            ListGroup(Modifier.padding(top = 8.dp)) {
+            AgentContextSelectorCard(
+                connected = true,
+                projects = state.projects,
+                models = state.availableModels,
+                selectedProjectId = settings.lastProjectId,
+                selectedModelId = settings.lastModelId,
+                onSelectProject = settings::updateLastProject,
+                onSelectModel = settings::updateLastModel,
+                onOpenConnect = onOpenSettings,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        item {
+            ListGroup(Modifier.padding(top = 12.dp)) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
                     Stat("在线 Runner", "${state.onlineRunners}/${state.runners.size}", Modifier.weight(1f))
                     Stat("运行中", "${state.activeRuns}", Modifier.weight(1f))
@@ -330,6 +378,81 @@ fun AgentScreen(
                 scope.launch { state.refresh() }
             },
         )
+    }
+}
+
+@Composable
+private fun AgentContextSelectorCard(
+    connected: Boolean,
+    projects: List<RelayClient.Project>,
+    models: List<String>,
+    selectedProjectId: String,
+    selectedModelId: String,
+    onSelectProject: (String) -> Unit,
+    onSelectModel: (String) -> Unit,
+    onOpenConnect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = LocalKumepoColors.current
+    ListGroup(modifier = modifier) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("项目与模型", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary, modifier = Modifier.weight(1f))
+                StatusBadge(if (connected) "已联动" else "未连接", if (connected) Tone.Success else Tone.Neutral)
+            }
+            Spacer(Modifier.height(12.dp))
+            FieldLabel("当前项目")
+            if (!connected) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(KumepoShapes.control)
+                        .background(c.surfaceMuted)
+                        .clickable(onClick = onOpenConnect)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text("连接自托管实例后可选择工作区项目", fontSize = 13.5.sp, color = c.inkSecondary, modifier = Modifier.weight(1f))
+                    Text("去连接", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.accent)
+                }
+            } else if (projects.isEmpty()) {
+                Text("当前工作区还没有项目，请先在 Web 端「项目」页创建。", fontSize = 13.5.sp, color = c.inkSecondary)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    projects.forEach { p ->
+                        KumepoChip(
+                            label = p.name,
+                            selected = selectedProjectId == p.id || (selectedProjectId.isBlank() && p == projects.first()),
+                            onClick = { onSelectProject(p.id) },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            FieldLabel("默认模型")
+            if (!connected) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(KumepoShapes.control)
+                        .background(c.surfaceMuted)
+                        .clickable(onClick = onOpenConnect)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text("配对电脑 Runner 或配置 Provider 后自动加载可用模型", fontSize = 13.5.sp, color = c.inkSecondary, modifier = Modifier.weight(1f))
+                }
+            } else if (models.isEmpty()) {
+                Text("暂无已上报模型，配对电脑 Runner 或在 Web 端配置 Provider 后显示。", fontSize = 13.5.sp, color = c.inkSecondary)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    KumepoChip("跟随 Runner 默认", selectedModelId.isBlank(), onClick = { onSelectModel("") })
+                    models.forEach { m ->
+                        KumepoChip(m, selectedModelId == m, onClick = { onSelectModel(m) })
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -605,8 +728,19 @@ private fun DispatchSheet(
     val usable = state.runners.filter { !it.revoked }
     var runnerId by remember { mutableStateOf(usable.firstOrNull { it.status == "online" }?.id ?: usable.firstOrNull()?.id) }
     val runner = usable.firstOrNull { it.id == runnerId }
-    var adapterId by remember(runnerId) { mutableStateOf(runner?.agents?.firstOrNull { !it.isTest }?.adapterId ?: runner?.agents?.firstOrNull()?.adapterId) }
-    var projectId by remember { mutableStateOf(settings.lastProjectId) }
+    var adapterId by remember(runnerId) {
+        mutableStateOf(
+            runner?.agents?.firstOrNull { it.adapterId == settings.lastAdapterId }?.adapterId
+                ?: runner?.agents?.firstOrNull { !it.isTest }?.adapterId
+                ?: runner?.agents?.firstOrNull()?.adapterId,
+        )
+    }
+    var projectId by remember { mutableStateOf(settings.lastProjectId.ifBlank { state.projects.firstOrNull()?.id.orEmpty() }) }
+    var modelId by remember(runnerId, adapterId) {
+        val agentModels = runner?.agents?.firstOrNull { it.adapterId == adapterId }?.models.orEmpty()
+        val combined = (agentModels + state.availableModels).distinct()
+        mutableStateOf(settings.lastModelId.takeIf { it in combined } ?: combined.firstOrNull().orEmpty())
+    }
     var prompt by remember { mutableStateOf(initialPrompt) }
     var intensity by remember { mutableStateOf("develop") }
     var submitting by remember { mutableStateOf(false) }
@@ -659,8 +793,27 @@ private fun DispatchSheet(
                 }
             }
             Spacer(Modifier.height(14.dp))
-            FieldLabel("项目 ID")
-            InputBox(projectId, { projectId = it }, "例如 prj_xxx（在 Web 端项目页查看）", monospace = true)
+            FieldLabel("选择项目")
+            if (state.projects.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    state.projects.forEach { p ->
+                        KumepoChip(p.name, p.id == projectId, onClick = { projectId = p.id })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            InputBox(projectId, { projectId = it }, "项目 ID（例如 prj_xxx）", monospace = true)
+            val modelChoices = (runner?.agents?.firstOrNull { it.adapterId == adapterId }?.models.orEmpty() + state.availableModels).distinct()
+            if (modelChoices.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                FieldLabel("选择模型")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    KumepoChip("默认", modelId.isBlank(), onClick = { modelId = "" })
+                    modelChoices.forEach { m ->
+                        KumepoChip(m, modelId == m, onClick = { modelId = m })
+                    }
+                }
+            }
             Spacer(Modifier.height(14.dp))
             FieldLabel("执行强度")
             SegmentedControl(
@@ -690,11 +843,13 @@ private fun DispatchSheet(
                                 projectId = projectId.trim(),
                                 runnerId = runnerId,
                                 adapterId = adapterId!!,
-                                modelId = null,
+                                modelId = modelId.trim().ifBlank { null },
                                 prompt = prompt.trim(),
                                 intensity = intensity,
                             )
                             settings.updateLastProject(projectId.trim())
+                            adapterId?.let(settings::updateLastAdapter)
+                            settings.updateLastModel(modelId.trim())
                             onCreated()
                         } catch (e: RelayClient.ApiException) {
                             error = e.message

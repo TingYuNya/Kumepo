@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="64" height="64" aria-hidden="true">
+  <!-- Round bear ears -->
+  <circle cx="9.2" cy="9.4" r="4.8" fill="#DC9F66" />
+  <circle cx="9.2" cy="9.4" r="4.1" fill="#F0BE8A" />
+  <circle cx="9.4" cy="9.6" r="2.2" fill="#FFA392" />
+  <circle cx="22.8" cy="9.4" r="4.8" fill="#DC9F66" />
+  <circle cx="22.8" cy="9.4" r="4.1" fill="#F0BE8A" />
+  <circle cx="22.6" cy="9.6" r="2.2" fill="#FFA392" />
+  <!-- Squishy bear head -->
+  <rect x="5" y="8.4" width="22" height="19.6" rx="9.8" fill="#F0BE8A" />
+  <!-- Warm snout pad -->
+  <ellipse cx="16" cy="21.4" rx="5.5" ry="4" fill="#FFFFFF" />
+  <!-- Soft cheeks -->
+  <ellipse cx="9.2" cy="20.2" rx="2.3" ry="1.4" fill="#FF8B7B" opacity="0.7" />
+  <ellipse cx="22.8" cy="20.2" rx="2.3" ry="1.4" fill="#FF8B7B" opacity="0.7" />
+  <!-- Expressive eyes -->
+  <circle cx="11.6" cy="16.6" r="1.8" fill="#2B1E17" />
+  <circle cx="20.4" cy="16.6" r="1.8" fill="#2B1E17" />
+  <circle cx="11" cy="15.9" r="0.6" fill="#FFFFFF" /><circle cx="19.8" cy="15.9" r="0.6" fill="#FFFFFF" />
+  <!-- Cute nose + bear smile -->
+  <ellipse cx="16" cy="20.1" rx="1.8" ry="1.25" fill="#2B1E17" />
+  <path d="M13.9 22.3 Q16 23.8 18.1 22.3" fill="none" stroke="#2B1E17" stroke-width="1.5" stroke-linecap="round" />
+</svg>

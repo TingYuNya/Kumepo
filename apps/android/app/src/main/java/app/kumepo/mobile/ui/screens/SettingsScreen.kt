@@ -42,6 +42,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import app.kumepo.mobile.ui.mascot.PepoMascot
+import app.kumepo.mobile.ui.mascot.PepoState
 import app.kumepo.mobile.BuildConfig
 import app.kumepo.mobile.asr.WhisperModelManager
 import app.kumepo.mobile.asr.WhisperNativeBridge
@@ -78,6 +83,10 @@ fun SettingsScreen(
     val c = LocalKumepoColors.current
     val context = LocalContext.current
     var syncTick by remember { mutableIntStateOf(0) }
+    val openCount = store.tasks.count { it.status != "done" }
+    val doneCount = store.tasks.count { it.status == "done" }
+    val inboxCount = store.items.size
+    val pepoState = if (doneCount > 0 && openCount == 0) PepoState.CELEBRATING else PepoState.IDLE
 
     Column(
         Modifier
@@ -85,7 +94,40 @@ fun SettingsScreen(
             .verticalScroll(rememberScrollState())
             .padding(ContentPadding),
     ) {
-        PageHeader("设置", horizontalInset = 4.dp)
+        PageHeader(
+            title = "我的",
+            eyebrow = if (settings.isConnected) (settings.workspaceName ?: "自托管工作区") else "本地优先模式",
+            horizontalInset = 4.dp,
+        )
+
+        // Personal Pepo profile & real progress summary card
+        ListGroup(Modifier.padding(bottom = 14.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+            ) {
+                PepoMascot(pepoState, size = 62.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = settings.userName?.takeIf { it.isNotBlank() } ?: "Kumepo 伙伴",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = c.inkPrimary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        StatusBadge(if (settings.isConnected) "云同步" else "本机", if (settings.isConnected) Tone.Success else Tone.Neutral)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "待办 $openCount 项 · 已完成 $doneCount 项 · 灵感 $inboxCount 条",
+                        fontSize = 13.5.sp,
+                        color = c.inkSecondary,
+                    )
+                }
+            }
+        }
 
         SectionHeader("外观")
         ListGroup {

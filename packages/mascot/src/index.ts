@@ -450,3 +450,10 @@ export function renderKumepoAppIconSvg(size = 512): string {
   </g>
 </svg>`;
 }
+
+export {
+  KUMEPO_ICON_NAMES,
+  renderKumepoIconSvg,
+  type KumepoIconName,
+  type KumepoIconOptions,
+} from "./icons.js";

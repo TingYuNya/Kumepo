@@ -41,6 +41,10 @@ class AppSettings(context: Context) {
         private set
     var lastProjectId by mutableStateOf(prefs.getString(K_LAST_PROJECT, "") ?: "")
         private set
+    var lastAdapterId by mutableStateOf(prefs.getString(K_LAST_ADAPTER, "") ?: "")
+        private set
+    var lastModelId by mutableStateOf(prefs.getString(K_LAST_MODEL, "") ?: "")
+        private set
 
     val isConnected: Boolean
         get() = !backendUrl.isNullOrBlank() && !workspaceId.isNullOrBlank() &&
@@ -55,6 +59,8 @@ class AppSettings(context: Context) {
     fun updateReduceMotion(v: Boolean) { reduceMotion = v; prefs.edit().putBoolean(K_REDUCE_MOTION, v).apply() }
     fun updateHideCompleted(v: Boolean) { hideCompleted = v; prefs.edit().putBoolean(K_HIDE_DONE, v).apply() }
     fun updateLastProject(id: String) { lastProjectId = id; prefs.edit().putString(K_LAST_PROJECT, id).apply() }
+    fun updateLastAdapter(id: String) { lastAdapterId = id; prefs.edit().putString(K_LAST_ADAPTER, id).apply() }
+    fun updateLastModel(id: String) { lastModelId = id; prefs.edit().putString(K_LAST_MODEL, id).apply() }
 
     fun accessToken(): String? = prefs.getString(K_ACCESS, null)?.let { KeystoreVault.decrypt(it) }
     fun refreshToken(): String? = prefs.getString(K_REFRESH, null)?.let { KeystoreVault.decrypt(it) }
@@ -103,6 +109,8 @@ class AppSettings(context: Context) {
         const val K_ACCESS = "encrypted_access_token"
         const val K_REFRESH = "encrypted_refresh_token"
         private const val K_LAST_PROJECT = "last_project_id"
+        private const val K_LAST_ADAPTER = "last_adapter_id"
+        private const val K_LAST_MODEL = "last_model_id"
     }
 }
 

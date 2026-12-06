@@ -66,6 +66,7 @@ import app.kumepo.mobile.ui.theme.ListGroup
 import app.kumepo.mobile.ui.theme.LocalKumepoColors
 import app.kumepo.mobile.ui.theme.PageHeader
 import app.kumepo.mobile.ui.theme.SectionHeader
+import app.kumepo.mobile.ui.theme.SegmentedControl
 import app.kumepo.mobile.ui.theme.StatusBadge
 import app.kumepo.mobile.ui.theme.Tone
 import java.time.LocalDate
@@ -101,6 +102,328 @@ private fun LazyListScope.taskGroup(
 private fun sortTasks(list: List<LocalTask>): List<LocalTask> {
     val rank = mapOf("urgent" to 0, "high" to 0, "medium" to 1, "low" to 2, "none" to 3)
     return list.sortedWith(compareBy<LocalTask>({ it.status == "done" }, { rank[it.priority] ?: 3 }, { it.allDayDate ?: "9999" }).thenByDescending { it.updatedAt })
+}
+
+/**
+ * Unified Plan screen (Tab 1: 计划) combining:
+ * - 今天 (Today's tasks, Pepo speech bubble, live Agent strip, quick add)
+ * - 全部 (All tasks with search, smart filters & date buckets)
+ * - 灵感 (Raw text / voice / screenshot captures with one-tap convert to Todo)
+ */
+@Composable
+fun PlanScreen(
+    store: KumepoStore,
+    settings: AppSettings,
+    agent: AgentState,
+    onOpenTask: (LocalTask) -> Unit,
+    onToggle: (LocalTask) -> Unit,
+    onConvertItem: (LocalCaptureItem) -> Unit,
+    onDeleteItem: (LocalCaptureItem) -> Unit,
+    onOpenAgent: () -> Unit,
+    onOpenCapture: (kind: String?, autoRecord: Boolean) -> Unit,
+) {
+    val c = LocalKumepoColors.current
+    var subTab by rememberSaveable { mutableStateOf("today") }
+    var allFilter by rememberSaveable { mutableStateOf("all") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var inboxFilter by rememberSaveable { mutableStateOf("all") }
+
+    val today = Dates.today()
+    val all = store.tasks
+    val overdue = sortTasks(all.filter { Dates.isOverdue(it) })
+    val todayOpen = sortTasks(all.filter { it.status != "done" && Dates.parse(it.allDayDate) == today })
+    val doneToday = all.filter { it.status == "done" && (Dates.parse(it.allDayDate) == today || Dates.isSameLocalDay(it.updatedAt)) }
+        .sortedByDescending { it.updatedAt }
+    val totalToday = todayOpen.size + doneToday.size
+    val openTasks = all.filter { it.status != "done" }
+    val inboxCount = store.items.size
+    val pepo = when {
+        agent.approvals.isNotEmpty() -> PepoState.APPROVAL
+        agent.activeRuns > 0 -> PepoState.CODING
+        subTab == "inbox" && inboxCount > 0 -> PepoState.ORGANIZING
+        totalToday > 0 && todayOpen.isEmpty() && overdue.isEmpty() -> PepoState.CELEBRATING
+        else -> PepoState.IDLE
+    }
+
+    LazyColumn(contentPadding = ContentPadding, modifier = Modifier.fillMaxSize()) {
+        item(key = "banner") {
+            val bannerTitle = when (subTab) {
+                "all" -> "全部计划"
+                "inbox" -> "灵感箱"
+                else -> "今日计划"
+            }
+            val bannerSubtitle = when (subTab) {
+                "all" -> "${openTasks.size} 项未完成 · ${all.count { it.status == "done" }} 项已完成"
+                "inbox" -> if (inboxCount == 0) "语音、截图和随手灵感会暂存在这里" else "$inboxCount 条待整理灵感，可一键转为待办"
+                else -> when {
+                    totalToday == 0 && overdue.isEmpty() -> "今天还没有安排"
+                    todayOpen.isEmpty() && overdue.isEmpty() -> "今天的 $totalToday 项已全部完成"
+                    else -> "剩余 ${todayOpen.size + overdue.size} 项 · 已完成 ${doneToday.size} 项"
+                }
+            }
+            KumepoUnitBanner(
+                eyebrow = "${Dates.headerLabel(today)} · ${settings.workspaceName ?: "本地"}",
+                title = bannerTitle,
+                subtitle = bannerSubtitle,
+                trailingIcon = Icons.Outlined.Mic,
+                trailingContentDesc = "快捷录音",
+                onTrailingClick = { onOpenCapture("note", true) },
+                modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
+            )
+        }
+
+        item(key = "plan_switcher") {
+            val inboxLabel = if (inboxCount > 0) "灵感 ($inboxCount)" else "灵感"
+            SegmentedControl(
+                options = listOf("today" to "今天", "all" to "全部", "inbox" to inboxLabel),
+                selected = subTab,
+                onSelect = { subTab = it },
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
+
+        when (subTab) {
+            "today" -> {
+                item(key = "pepo_bubble") {
+                    val bubbleText = when {
+                        agent.approvals.isNotEmpty() -> "有 ${agent.approvals.size} 项 Agent 操作等你审批"
+                        agent.activeRuns > 0 -> "电脑上有 ${agent.activeRuns} 个 Agent 正在工作"
+                        totalToday == 0 && overdue.isEmpty() -> "今天想先完成什么？点右下角「+」或直接在下方记下来。"
+                        todayOpen.isEmpty() && overdue.isEmpty() -> "太棒了！今天的任务已经全部搞定。"
+                        overdue.isNotEmpty() -> "有 ${overdue.size} 项逾期任务，可以先处理或移到今天。"
+                        else -> "还有 ${todayOpen.size} 项待办，一项一项来！"
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                    ) {
+                        PepoMascot(pepo, size = 54.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Surface(
+                            shape = KumepoShapes.control,
+                            color = c.surface,
+                            border = BorderStroke(2.dp, c.hairline),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = bubbleText,
+                                fontSize = 15.sp,
+                                lineHeight = 21.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.inkPrimary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                            )
+                        }
+                    }
+                }
+                if (settings.isConnected && (agent.activeRuns > 0 || agent.approvals.isNotEmpty())) {
+                    item(key = "agent_strip") {
+                        ListGroup(Modifier.padding(bottom = 10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAgent).padding(horizontal = 16.dp, vertical = 12.dp),
+                            ) {
+                                Icon(Icons.Outlined.SmartToy, null, tint = c.accent, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    listOfNotNull(
+                                        agent.activeRuns.takeIf { it > 0 }?.let { "$it 个运行中" },
+                                        agent.approvals.size.takeIf { it > 0 }?.let { "$it 个待审批" },
+                                    ).joinToString(" · "),
+                                    fontSize = 14.sp,
+                                    color = c.inkPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (agent.approvals.isNotEmpty()) StatusBadge("需要处理", Tone.Warning)
+                                Icon(Icons.Outlined.ChevronRight, null, tint = c.inkTertiary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+                item(key = "quickadd_today") {
+                    ListGroup { QuickAddRow("添加今天的任务") { store.addTask(it, today) } }
+                }
+                taskGroup(
+                    "overdue", "已逾期", overdue, settings.compactList, true, onToggle, onOpenTask,
+                    trailing = {
+                        TextButton(onClick = { overdue.forEach { store.updateTask(it.copy(allDayDate = today.toString())) } }) {
+                            Text("全部移到今天", fontSize = 13.sp, color = c.accent)
+                        }
+                    },
+                )
+                taskGroup("today", "今天", todayOpen, settings.compactList, false, onToggle, onOpenTask)
+                if (todayOpen.isEmpty() && overdue.isEmpty()) {
+                    item(key = "empty_today") {
+                        ListGroup(Modifier.padding(top = 12.dp)) {
+                            EmptyState(
+                                title = if (doneToday.isNotEmpty()) "今天的事都做完了" else "今天没有待办",
+                                message = if (doneToday.isNotEmpty()) "可以休息一下，或者切到「全部」或「灵感」挑一件继续。" else "在上方直接输入，或点底栏右侧「+」新建文本、录音和截图。",
+                                state = if (doneToday.isNotEmpty()) PepoState.CELEBRATING else PepoState.IDLE,
+                                actionLabel = if (doneToday.isEmpty()) "快速记录" else null,
+                                onAction = if (doneToday.isEmpty()) ({ onOpenCapture("todo", false) }) else null,
+                            )
+                        }
+                    }
+                }
+                if (doneToday.isNotEmpty()) {
+                    item(key = "h_done") {
+                        SectionHeader("已完成", count = doneToday.size, modifier = Modifier.padding(top = 10.dp)) {
+                            TextButton(onClick = { settings.updateHideCompleted(!settings.hideCompleted) }) {
+                                Text(if (settings.hideCompleted) "显示" else "隐藏", fontSize = 13.sp, color = c.inkSecondary)
+                            }
+                        }
+                    }
+                    if (!settings.hideCompleted) {
+                        item(key = "g_done") {
+                            ListGroup {
+                                doneToday.forEachIndexed { i, t ->
+                                    if (i > 0) GroupDivider(48.dp)
+                                    TaskRow(t, compact = true, showDate = false, onToggle = { onToggle(t) }, onOpen = { onOpenTask(t) })
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            "all" -> {
+                val matches: (LocalTask) -> Boolean = { t ->
+                    searchQuery.isBlank() || t.title.contains(searchQuery, true) || t.description.contains(searchQuery, true)
+                }
+                val upcomingEnd = today.plusDays(7)
+                fun date(t: LocalTask): LocalDate? = Dates.parse(t.allDayDate)
+                val counts = mapOf(
+                    "all" to openTasks.size,
+                    "upcoming" to openTasks.count { date(it)?.let { d -> !d.isBefore(today) && !d.isAfter(upcomingEnd) } == true },
+                    "nodate" to openTasks.count { date(it) == null },
+                    "overdue" to openTasks.count { Dates.isOverdue(it) },
+                    "done" to all.count { it.status == "done" },
+                )
+
+                item(key = "search_all") {
+                    ListGroup(Modifier.padding(bottom = 10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.defaultMinSize(minHeight = 52.dp).padding(horizontal = 16.dp),
+                        ) {
+                            Icon(Icons.Outlined.Search, null, tint = c.inkTertiary, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Box(Modifier.weight(1f).padding(vertical = 13.dp)) {
+                                if (searchQuery.isEmpty()) Text("搜索全部计划", fontSize = 16.sp, color = c.inkTertiary)
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(fontSize = 16.sp, color = c.inkPrimary),
+                                    cursorBrush = SolidColor(c.accent),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Outlined.Close, "清除", tint = c.inkTertiary, modifier = Modifier.size(18.dp)) }
+                            }
+                        }
+                    }
+                }
+                item(key = "filters_all") {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 10.dp),
+                    ) {
+                        listOf(
+                            "all" to "全部", "upcoming" to "7 天内", "nodate" to "无日期", "overdue" to "已逾期", "done" to "已完成",
+                        ).forEach { (k, label) -> KumepoChip(label, allFilter == k, onClick = { allFilter = k }, count = counts[k]) }
+                    }
+                }
+                if (allFilter != "done") {
+                    item(key = "quickadd_all") {
+                        ListGroup {
+                            QuickAddRow(if (allFilter == "nodate" || allFilter == "all") "添加任务（无日期）" else "添加今天的任务") {
+                                store.addTask(it, if (allFilter == "nodate" || allFilter == "all") null else today)
+                            }
+                        }
+                    }
+                }
+                val compact = settings.compactList
+                when (allFilter) {
+                    "all" -> {
+                        val list = openTasks.filter(matches)
+                        val groups = linkedMapOf<String, MutableList<LocalTask>>()
+                        sortTasks(list).forEach { t ->
+                            val d = date(t)
+                            val g = when {
+                                d == null -> "无日期"
+                                d.isBefore(today) -> "已逾期"
+                                d == today -> "今天"
+                                d == today.plusDays(1) -> "明天"
+                                !d.isAfter(upcomingEnd) -> "未来 7 天"
+                                else -> "以后"
+                            }
+                            groups.getOrPut(g) { mutableListOf() }.add(t)
+                        }
+                        listOf("已逾期", "今天", "明天", "未来 7 天", "以后", "无日期").forEach { g ->
+                            val items = groups[g].orEmpty().sortedBy { it.allDayDate ?: "9999" }
+                            taskGroup("all_$g", g, items, compact, g !in setOf("今天", "明天", "无日期"), onToggle, onOpenTask)
+                        }
+                        if (list.isEmpty()) item(key = "empty_all") { EmptyHint(searchQuery.isNotBlank()) }
+                    }
+                    else -> {
+                        val list = when (allFilter) {
+                            "upcoming" -> openTasks.filter { date(it)?.let { d -> !d.isBefore(today) && !d.isAfter(upcomingEnd) } == true }.sortedBy { it.allDayDate }
+                            "nodate" -> sortTasks(openTasks.filter { date(it) == null })
+                            "overdue" -> openTasks.filter { Dates.isOverdue(it) }.sortedBy { it.allDayDate }
+                            else -> all.filter { it.status == "done" }.sortedByDescending { it.updatedAt }
+                        }.filter(matches)
+                        if (list.isEmpty()) item(key = "empty_all_f") { EmptyHint(searchQuery.isNotBlank()) }
+                        else taskGroup("all_$allFilter", "", list, compact || allFilter == "done", allFilter != "nodate", onToggle, onOpenTask)
+                    }
+                }
+            }
+
+            else -> {
+                val list = store.items.filter {
+                    when (inboxFilter) {
+                        "text" -> it.sourceType == "text"
+                        "voice" -> it.sourceType == "voice"
+                        "image" -> it.sourceType == "image"
+                        else -> true
+                    }
+                }
+                item(key = "filters_inbox") {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 10.dp),
+                    ) {
+                        listOf("all" to "全部", "text" to "文字", "voice" to "语音", "image" to "截图").forEach { (k, l) ->
+                            KumepoChip(l, inboxFilter == k, onClick = { inboxFilter = k })
+                        }
+                    }
+                }
+                if (list.isEmpty()) {
+                    item(key = "empty_inbox") {
+                        ListGroup {
+                            EmptyState(
+                                title = if (store.items.isEmpty()) "灵感箱是空的" else "此分类下没有灵感",
+                                message = "点底栏最右「+」可快速记文字、快捷录音或截图，先暂存在这里再一键转为待办。",
+                                state = PepoState.ORGANIZING,
+                                actionLabel = "记一条灵感",
+                                onAction = { onOpenCapture("idea", false) },
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "list_inbox") {
+                        ListGroup {
+                            list.forEachIndexed { i, item ->
+                                if (i > 0) GroupDivider()
+                                InboxRow(item, onConvert = { onConvertItem(item) }, onDelete = { onDeleteItem(item) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

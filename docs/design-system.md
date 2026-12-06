@@ -52,14 +52,18 @@ Rules: colour never carries meaning alone (badges always include text, priority 
 - **Motion**: Tactile 3–4dp press depression (90ms spring/ease) and smooth modal transitions; collapses cleanly when Reduce Motion is enabled (Android setting + `prefers-reduced-motion`).
 - **Professional Surfaces**: Agent diffs and execution logs always render in high-contrast dark espresso-charcoal monospace blocks (`#1A1614`), never obscured by decoration.
 
-## 4. Exported SVG Mascot & Icon Assets
+## 4. Exported SVG Mascot, Icon & Navigation Assets
 
 All standalone SVG files live in [`packages/mascot/assets/`](../packages/mascot/assets/):
 - `kumepo-app-icon.svg` — Apricot-Coral squircle tile + Almond-Cream Pepo close-up face (mirrored in Android `ic_launcher_foreground.xml` and Web/Feedback `public/favicon.svg`)
-- `pepo-idle.svg`, `pepo-recording.svg`, `pepo-organizing.svg`, `pepo-coding.svg`, `pepo-verifying.svg`, `pepo-approval.svg`, `pepo-celebrating.svg`, `pepo-offline.svg`
-- `pepo-dark.svg`, `pepo-monochrome.svg`
+- `pepo-idle.svg`, `pepo-recording.svg`, `pepo-organizing.svg`, `pepo-coding.svg`, `pepo-verifying.svg`, `pepo-approval.svg`, `pepo-celebrating.svg`, `pepo-offline.svg`, `pepo-dark.svg`, `pepo-monochrome.svg`
+- `icons/nav-plan.svg`, `icons/nav-agent.svg`, `icons/nav-me.svg`, `icons/action-plus.svg`, `icons/arc-text.svg`, `icons/arc-voice.svg`, `icons/arc-screenshot.svg` — 7 independently hand-crafted flat-vector duotone icons mirrored 1:1 in Android Compose (`KumepoNavIcons.kt`).
 
 ## 5. Information Architecture (Android & Web)
 
-Android bottom dock: **今天 · 任务 · 收件箱 · Agent · 设置**, plus a circular 3D `+` FAB on the first three tabs. Expanded widths (≥ 600dp, foldables unfolded) switch to a `NavigationRail` + two-pane list/detail workspace.
+Android bottom navigation uses a **Floating Pill Dock + Detached Rightmost Circular `+` Button** (no floating FAB covering content):
+- **计划** (`今天` / `全部` / `灵感` embedded in one unified screen with unread badge)
+- **Agent** (top real `项目与模型` selector backed by Relay `/projects`, `/providers`, `/devices` + Runners, runs, approvals, diffs)
+- **我的** (Pepo personal status summary + theme, self-hosted sync, Whisper ASR, OEM assistants, sample data, about)
+- **最右独立圆形 `+`**：点击旋转为 `×` 并展开**半弧形扇面选择框**（`新建文本` / `快捷录音` / `截图`）。Expanded widths (≥ 600dp, foldables unfolded) switch to a 3-tab `NavigationRail` + two-pane list/detail workspace.
 Web desktop sidebar: **今天 · 收件箱 · 任务 · 项目 · Agent Hub · Bug 中心 · 工作空间 · 设置**, anchored by the `kumepo.` wordmark with the new App Icon and `+ 快速记录` CTA.

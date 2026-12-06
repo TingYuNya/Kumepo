@@ -19,6 +19,14 @@ class RelayClient(private val settings: AppSettings) {
 
     data class Workspace(val id: String, val name: String, val role: String)
     data class Me(val displayName: String, val workspaces: List<Workspace>)
+    data class Project(val id: String, val name: String, val description: String, val repoRef: String?)
+    data class Provider(
+        val id: String,
+        val displayName: String,
+        val protocol: String,
+        val defaultModel: String,
+        val credentialLocation: String,
+    )
     data class AgentInfo(val adapterId: String, val name: String, val isTest: Boolean, val models: List<String>)
     data class Runner(
         val id: String,
@@ -134,6 +142,33 @@ class RelayClient(private val settings: AppSettings) {
                 Workspace(w.optString("id"), w.optString("name"), w.optString("role"))
             },
         )
+    }
+
+    suspend fun projects(ws: String): List<Project> {
+        val arr = JSONObject(call("GET", "/workspaces/$ws/projects")).optJSONArray("projects") ?: JSONArray()
+        return (0 until arr.length()).map { i ->
+            val p = arr.getJSONObject(i)
+            Project(
+                id = p.optString("id"),
+                name = p.optString("name").ifBlank { p.optString("id") },
+                description = p.optString("description"),
+                repoRef = p.optStringOrNull("repo_ref"),
+            )
+        }
+    }
+
+    suspend fun providers(ws: String): List<Provider> {
+        val arr = JSONObject(call("GET", "/workspaces/$ws/providers")).optJSONArray("providers") ?: JSONArray()
+        return (0 until arr.length()).map { i ->
+            val p = arr.getJSONObject(i)
+            Provider(
+                id = p.optString("id"),
+                displayName = p.optString("display_name").ifBlank { p.optString("protocol") },
+                protocol = p.optString("protocol"),
+                defaultModel = p.optString("default_model"),
+                credentialLocation = p.optString("credential_location"),
+            )
+        }
     }
 
     suspend fun runners(ws: String): List<Runner> {

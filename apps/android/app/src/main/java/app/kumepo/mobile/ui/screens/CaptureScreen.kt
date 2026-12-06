@@ -101,6 +101,7 @@ fun CaptureScreen(
     initialText: String?,
     initialKind: String?,
     autoRecord: Boolean,
+    autoPickImage: Boolean = false,
     onClose: () -> Unit,
     onSaved: (String) -> Unit,
 ) {
@@ -198,6 +199,13 @@ fun CaptureScreen(
             }
         }
     }
+    var launchedAutoPicker by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(autoPickImage) {
+        if (autoPickImage && !launchedAutoPicker && imagePath == null) {
+            launchedAutoPicker = true
+            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+    }
 
     val canSave = !isRecording && (text.isNotBlank() || audioPath != null || imagePath != null)
 
@@ -250,7 +258,7 @@ fun CaptureScreen(
     BackHandler(enabled = isRecording) { confirmLeave = true }
 
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (!autoRecord) runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (!autoRecord && !autoPickImage) runCatching { focus.requestFocus() } }
 
     Column(
         Modifier

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="64" height="64" aria-hidden="true">
+  <!-- Memo paper card -->
+  <rect x="4.5" y="4" width="18.5" height="23.5" rx="5" fill="#FFF2EA" stroke="#E46442" stroke-width="2" />
+  <!-- Honey corner tab -->
+  <path d="M17 4 H18.5 A4.5 4.5 0 0 1 23 8.5 V10 H19 A2 2 0 0 1 17 8 Z" fill="#F5B832" />
+  <!-- Text lines -->
+  <rect x="8.5" y="11" width="9.5" height="2.4" rx="1.2" fill="#E46442" />
+  <rect x="8.5" y="15.8" width="7.5" height="2.4" rx="1.2" fill="#E46442" opacity="0.65" />
+  <rect x="8.5" y="20.6" width="5.5" height="2.4" rx="1.2" fill="#E46442" opacity="0.45" />
+  <!-- Chunky warm pen badge -->
+  <g transform="translate(21.5 21.5) rotate(-42)">
+    <rect x="-3" y="-6.5" width="6" height="11.5" rx="2.5" fill="#C24A2B" />
+    <path d="M-2.2 5 L0 8.5 L2.2 5 Z" fill="#F5B832" />
+  </g>
+</svg>
