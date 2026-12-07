@@ -4,6 +4,7 @@ export * from "./adapters/codex-adapter.js";
 export * from "./adapters/registry.js";
 export * from "./adapters/types.js";
 export * from "./policy/security.js";
+export * from "./service/autostart.js";
 export * from "./storage/db.js";
 export * from "./transport/runner-engine.js";
 export * from "./worktree/git.js";

@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { AdapterRegistry } from "./adapters/registry.js";
-import { RunnerStorage } from "./storage/db.js";
+import { getAutostartStatus, installAutostartService, uninstallAutostartService } from "./service/autostart.js";
+import { isProcessAlive, RunnerStorage } from "./storage/db.js";
 import { KumepoRunnerEngine } from "./transport/runner-engine.js";
 import { cleanupWorktree, extractUnifiedDiff, inspectRepository, prepareIsolatedWorktree } from "./worktree/git.js";
 
@@ -62,6 +63,8 @@ Usage:
   kumepo projects list
   kumepo projects remove --ref <ALIAS>
   kumepo agents [--enable-test-agent]
+  kumepo logs [--run <RUN_ID>] [--tail <N>]
+  kumepo service <status|install|uninstall> [--dry-run]
   kumepo test-run
   kumepo revoke
   kumepo stop
@@ -195,21 +198,61 @@ Usage:
 
     if (cmd === "status") {
       const id = storage.getIdentity();
+      const runningPid = storage.readRunningPid();
+      const rt = storage.readRuntimeSnapshot();
+      const autostart = getAutostartStatus(storage.dataDir);
+      const recentRuns = storage.listRecentRuns(8);
       console.log(
         JSON.stringify(
           {
             paired: Boolean(id),
+            daemon_running: Boolean(runningPid),
+            pid: runningPid,
+            ws_connected: Boolean(runningPid && rt?.ws_connected),
+            started_at: runningPid ? rt?.started_at ?? null : null,
+            last_heartbeat_at: rt?.last_heartbeat_at ?? null,
+            active_runs: runningPid ? rt?.active_runs ?? [] : [],
+            last_error: rt?.last_error ?? null,
             runner_id: id?.runner_id ?? null,
+            device_name: id?.device_name ?? null,
             backend_url: id?.backend_url ?? null,
             device_fingerprint: id?.device_fingerprint ?? null,
             authorized_projects: storage.listProjects().length,
             interrupted_runs: storage.findInterruptedRuns().length,
+            recent_runs: recentRuns,
+            autostart_installed: autostart.installed,
             db_path: storage.dbPath,
           },
           null,
           2,
         ),
       );
+      return;
+    }
+
+    if (cmd === "logs") {
+      const runId = typeof flags.run === "string" ? flags.run : storage.listRecentRuns(1)[0]?.run_id;
+      const tail = typeof flags.tail === "string" ? Math.max(1, Number.parseInt(flags.tail, 10) || 40) : 40;
+      if (!runId) {
+        console.log(JSON.stringify({ run_id: null, events: [] }, null, 2));
+        return;
+      }
+      const events = storage.getLocalLogs(runId);
+      console.log(JSON.stringify({ run_id: runId, total: events.length, events: events.slice(-tail) }, null, 2));
+      return;
+    }
+
+    if (cmd === "service") {
+      const dryRun = Boolean(flags["dry-run"]);
+      if (sub === "install") {
+        console.log(JSON.stringify(installAutostartService({ dryRun, dataDir: storage.dataDir }), null, 2));
+        return;
+      }
+      if (sub === "uninstall") {
+        console.log(JSON.stringify(uninstallAutostartService({ dryRun, dataDir: storage.dataDir }), null, 2));
+        return;
+      }
+      console.log(JSON.stringify(getAutostartStatus(storage.dataDir), null, 2));
       return;
     }
 
@@ -266,7 +309,29 @@ Usage:
     }
 
     if (cmd === "stop") {
-      console.log("Send SIGINT/SIGTERM to the running `kumepo start` process or stop your configured user service.");
+      const pid = storage.readRunningPid();
+      if (!pid) {
+        console.log(JSON.stringify({ stopped: false, reason: "No running Kumepo Runner daemon found." }, null, 2));
+        return;
+      }
+      try {
+        process.kill(pid, "SIGTERM");
+      } catch {
+        // Fallback if signal fails on Windows
+      }
+      const deadline = Date.now() + 4000;
+      while (Date.now() < deadline && isProcessAlive(pid)) {
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      if (isProcessAlive(pid)) {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          // ignore
+        }
+      }
+      storage.clearPidFile();
+      console.log(JSON.stringify({ stopped: !isProcessAlive(pid), pid }, null, 2));
       return;
     }
 

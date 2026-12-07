@@ -89,10 +89,6 @@ export class AdapterRegistry {
   }
 
   async detectAll(): Promise<InstalledAgentInfo[]> {
-    const out: InstalledAgentInfo[] = [];
-    for (const adapter of this.adapters.values()) {
-      out.push(await adapter.detect());
-    }
-    return out;
+    return Promise.all(Array.from(this.adapters.values()).map((adapter) => adapter.detect()));
   }
 }

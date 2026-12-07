@@ -789,4 +789,4 @@ fun CodeBlock(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
     }
 }
 
-val ContentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp)
+val ContentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 144.dp)

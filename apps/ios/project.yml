@@ -9,11 +9,36 @@ targets:
     platform: iOS
     sources:
       - path: Sources/KumepoApp
+    dependencies:
+      - target: KumepoLiveActivityExtension
+        embed: true
     settings:
       base:
         # Candidate Bundle ID per product-spec.md Section 16.0 (confirm before App Store submission)
         PRODUCT_BUNDLE_IDENTIFIER: app.kumepo.mobile
         INFOPLIST_KEY_CFBundleDisplayName: Kumepo
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Kumepo uses the microphone for on-device offline voice capture."
+        INFOPLIST_KEY_NSSiriUsageDescription: "Kumepo uses Siri & App Intents to capture ideas, create todos, and check project DDL or Agent status."
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
+        INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates: YES
         MARKETING_VERSION: 0.1.0
-        CURRENT_PROJECT_VERSION: 1
+        CURRENT_PROJECT_VERSION: 2
+
+  KumepoLiveActivityExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/KumepoLiveActivityExtension
+      - path: Sources/KumepoApp/KumepoTheme.swift
+      - path: Sources/KumepoApp/KumepoSharedStore.swift
+      - path: Sources/KumepoApp/KumepoLiveActivity.swift
+      - path: Sources/KumepoApp/KumepoAppIntents.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.kumepo.mobile.LiveActivity
+        INFOPLIST_KEY_CFBundleDisplayName: Kumepo Live Activity
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
+        INFOPLIST_KEY_NSSupportsLiveActivitiesFrequentUpdates: YES
+        INFOPLIST_KEY_NSExtension_NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 2

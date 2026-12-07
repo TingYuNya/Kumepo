@@ -38,6 +38,7 @@ import {
   filterSmartList,
   generateSortKeyBetween,
 } from "@kumepo/task-engine";
+import { DesktopRunnerPanel } from "./components/DesktopRunnerPanel.js";
 import { KumepoAppIcon, PepoAvatar } from "./components/PepoAvatar.js";
 import { TaskRow, priorityLabel, taskStatusLabel } from "./components/TaskRow.js";
 import {
@@ -1744,6 +1745,16 @@ export const App: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              <DesktopRunnerPanel
+                relayUrl={conn.mode === "self_hosted" ? conn.backendUrl : null}
+                pairingCode={pairingOutput ? (pairingOutput.match(/--code\s+(\S+)/)?.[1] ?? null) : null}
+                workspaceProjects={projects.map((p) => ({ id: p.id, name: p.name }))}
+                onPairedOrChanged={() => {
+                  if (conn.mode === "self_hosted") void refreshCloudWorkspace(conn);
+                }}
+                onNotice={(kind, text) => showNotice(kind, text)}
+              />
 
               {/* Pending approvals */}
               {pendingApprovals.length > 0 && (

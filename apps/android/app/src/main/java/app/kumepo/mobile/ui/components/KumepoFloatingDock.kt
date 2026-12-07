@@ -331,22 +331,23 @@ fun KumepoFloatingDockOverlay(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // Soft canvas-matching fade at the very bottom so scrolled cards never clash behind the nav pill
+        // Seamless full-bleed bottom canvas fade down to the physical screen edge (zero cut-off line, zero text leak under gesture bar)
         if (dockVisible > 0.01f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .height(84.dp)
                     .graphicsLayer { alpha = dockVisible }
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
-                            0.55f to c.canvas.copy(alpha = 0.78f),
+                            0.36f to c.canvas.copy(alpha = 0.88f),
+                            0.58f to c.canvas,
                             1f to c.canvas,
                         ),
-                    ),
+                    )
+                    .navigationBarsPadding()
+                    .height(96.dp),
             )
         }
 

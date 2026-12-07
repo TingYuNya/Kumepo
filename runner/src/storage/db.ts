@@ -49,17 +49,47 @@ export interface LocalRunJournal {
   updated_at: string;
 }
 
+export interface RunnerRuntimeSnapshot {
+  pid: number;
+  running: boolean;
+  ws_connected: boolean;
+  runner_id: string | null;
+  backend_url: string | null;
+  started_at: string;
+  last_heartbeat_at: string;
+  active_runs: string[];
+  detected_agents: Array<{ adapter_id: string; name: string; version: string | null; installed: boolean }>;
+  last_error: string | null;
+}
+
+export function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // EPERM means the process exists under another privilege level
+    return (err as NodeJS.ErrnoException)?.code === "EPERM";
+  }
+}
+
 export function getDefaultRunnerDataDir(): string {
   return process.env.KUMEPO_RUNNER_HOME || path.join(os.homedir(), ".kumepo");
 }
 
 export class RunnerStorage {
+  readonly dataDir: string;
   readonly dbPath: string;
+  readonly pidFilePath: string;
+  readonly runtimeFilePath: string;
   private db: DatabaseSync;
 
   constructor(dataDir = getDefaultRunnerDataDir()) {
+    this.dataDir = dataDir;
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     this.dbPath = path.join(dataDir, "runner.sqlite");
+    this.pidFilePath = path.join(dataDir, "runner.pid");
+    this.runtimeFilePath = path.join(dataDir, "runtime.json");
     this.db = new DatabaseSync(this.dbPath);
     try {
       fs.chmodSync(this.dbPath, 0o600);
@@ -242,6 +272,69 @@ export class RunnerStorage {
       .prepare(`SELECT event_json FROM local_run_logs WHERE run_id = ? ORDER BY sequence ASC`)
       .all(runId) as Array<{ event_json: string }>;
     return rows.map((r) => JSON.parse(r.event_json));
+  }
+
+  listRecentRuns(limit = 20): LocalRunJournal[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM run_journal ORDER BY updated_at DESC LIMIT ?`)
+      .all(limit) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      run_id: String(r.run_id),
+      session_id: String(r.session_id),
+      project_ref: String(r.project_ref),
+      worktree_path: r.worktree_path ? String(r.worktree_path) : null,
+      branch_name: r.branch_name ? String(r.branch_name) : null,
+      pid: r.pid !== null ? Number(r.pid) : null,
+      lease_epoch: Number(r.lease_epoch),
+      status: String(r.status),
+      started_at: String(r.started_at),
+      updated_at: String(r.updated_at),
+    }));
+  }
+
+  writePidFile(pid = process.pid): void {
+    fs.writeFileSync(this.pidFilePath, `${pid}\n`, { encoding: "utf8", mode: 0o600 });
+  }
+
+  readRunningPid(): number | null {
+    if (!fs.existsSync(this.pidFilePath)) return null;
+    const raw = fs.readFileSync(this.pidFilePath, "utf8").trim();
+    const pid = Number.parseInt(raw, 10);
+    if (!Number.isInteger(pid) || pid <= 0) return null;
+    if (!isProcessAlive(pid)) {
+      this.clearPidFile();
+      return null;
+    }
+    return pid;
+  }
+
+  clearPidFile(): void {
+    try {
+      if (fs.existsSync(this.pidFilePath)) fs.unlinkSync(this.pidFilePath);
+    } catch {
+      // ignore cleanup race
+    }
+  }
+
+  writeRuntimeSnapshot(snapshot: RunnerRuntimeSnapshot): void {
+    const tmp = `${this.runtimeFilePath}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(snapshot, null, 2), { encoding: "utf8", mode: 0o600 });
+    fs.renameSync(tmp, this.runtimeFilePath);
+  }
+
+  readRuntimeSnapshot(): RunnerRuntimeSnapshot | null {
+    if (!fs.existsSync(this.runtimeFilePath)) return null;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.runtimeFilePath, "utf8")) as RunnerRuntimeSnapshot;
+      const alive = isProcessAlive(parsed.pid);
+      return {
+        ...parsed,
+        running: Boolean(parsed.running && alive),
+        ws_connected: Boolean(parsed.ws_connected && alive),
+      };
+    } catch {
+      return null;
+    }
   }
 
   close(): void {

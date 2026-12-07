@@ -159,6 +159,15 @@ export class AcpStdioAdapter implements AgentAdapter {
       }
     });
 
+    child.on("error", (err) => {
+      proc.done = true;
+      for (const [, p] of proc.pending) {
+        p.reject(new Error(`Failed to spawn ACP agent '${this.command}': ${err.message}`));
+      }
+      proc.pending.clear();
+      this.wakeWaiters(proc);
+    });
+
     child.on("exit", (code) => {
       proc.done = true;
       for (const [, p] of proc.pending) {
@@ -168,21 +177,31 @@ export class AcpStdioAdapter implements AgentAdapter {
       this.wakeWaiters(proc);
     });
 
-    // 1. ACP Handshake: initialize
-    await this.sendRpc(proc, "initialize", {
-      protocolVersion: 1,
-      clientInfo: { name: "Kumepo Runner", version: "0.1.0" },
-      clientCapabilities: {
-        fs: { readTextFile: true, writeTextFile: true },
-        terminal: false,
+    // 1. ACP Handshake: initialize (bounded timeout so hung binaries fail cleanly)
+    await this.sendRpc(
+      proc,
+      "initialize",
+      {
+        protocolVersion: 1,
+        clientInfo: { name: "Kumepo Runner", version: "0.1.0" },
+        clientCapabilities: {
+          fs: { readTextFile: true, writeTextFile: true },
+          terminal: false,
+        },
       },
-    });
+      30_000,
+    );
 
     // 2. ACP Session creation: session/new
-    const sessionRes = (await this.sendRpc(proc, "session/new", {
-      cwd: config.working_dir,
-      mcpServers: [],
-    })) as { sessionId?: string };
+    const sessionRes = (await this.sendRpc(
+      proc,
+      "session/new",
+      {
+        cwd: config.working_dir,
+        mcpServers: [],
+      },
+      30_000,
+    )) as { sessionId?: string };
 
     const remoteSessionId = sessionRes.sessionId ?? config.session_id;
     proc.remoteSessionId = remoteSessionId;
@@ -326,10 +345,35 @@ export class AcpStdioAdapter implements AgentAdapter {
     proc.child.stdin.write(`${JSON.stringify(msg)}\n`);
   }
 
-  private sendRpc(proc: ActiveAcpProcess, method: string, params: Record<string, unknown>): Promise<unknown> {
+  private sendRpc(
+    proc: ActiveAcpProcess,
+    method: string,
+    params: Record<string, unknown>,
+    timeoutMs?: number,
+  ): Promise<unknown> {
     const id = proc.nextRpcId++;
     return new Promise((resolve, reject) => {
-      proc.pending.set(id, { resolve, reject });
+      let timer: NodeJS.Timeout | undefined;
+      const cleanup = () => {
+        if (timer) clearTimeout(timer);
+      };
+      if (timeoutMs && timeoutMs > 0) {
+        timer = setTimeout(() => {
+          if (proc.pending.delete(id)) {
+            reject(new Error(`ACP RPC '${method}' timed out after ${timeoutMs}ms`));
+          }
+        }, timeoutMs);
+      }
+      proc.pending.set(id, {
+        resolve: (v) => {
+          cleanup();
+          resolve(v);
+        },
+        reject: (e) => {
+          cleanup();
+          reject(e);
+        },
+      });
       this.writeRpc(proc, { jsonrpc: "2.0", id, method, params });
     });
   }
@@ -462,7 +506,16 @@ export class AcpStdioAdapter implements AgentAdapter {
 
       if (req.method === "fs/read_text_file") {
         const target = assertPathWithinAllowedRoot(proc.config.allowed_root, String(params.path ?? ""));
-        const content = fs.readFileSync(target, "utf8");
+        const full = fs.readFileSync(target, "utf8");
+        const startLine = typeof params.line === "number" && params.line >= 1 ? Math.floor(params.line) : null;
+        const limit = typeof params.limit === "number" && params.limit > 0 ? Math.floor(params.limit) : null;
+        const content =
+          startLine !== null || limit !== null
+            ? full
+                .split(/\r?\n/)
+                .slice((startLine ?? 1) - 1, limit !== null ? (startLine ?? 1) - 1 + limit : undefined)
+                .join("\n")
+            : full;
         this.writeRpc(proc, { jsonrpc: "2.0", id: req.id, result: { content } });
         return;
       }
