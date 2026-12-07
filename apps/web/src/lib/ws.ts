@@ -16,7 +16,7 @@ export class KumepoWebSocketClient {
   private reconnectTimer: number | null = null;
 
   constructor(
-    private readonly conn: InstanceConnection,
+    private readonly getConn: () => InstanceConnection,
     private readonly onEnvelope: (env: WsEnvelope) => void,
     private readonly onStatusChange: (status: "connecting" | "connected" | "disconnected") => void,
   ) {}
@@ -36,16 +36,17 @@ export class KumepoWebSocketClient {
   }
 
   private async connect(): Promise<void> {
-    if (this.closedManually || this.conn.mode !== "self_hosted" || !this.conn.accessToken || !this.conn.workspaceId) {
+    const conn = this.getConn();
+    if (this.closedManually || conn.mode !== "self_hosted" || !conn.accessToken || !conn.workspaceId) {
       return;
     }
     this.onStatusChange("connecting");
     try {
-      const { ticket } = await apiRequest<{ ticket: string }>(this.conn, "/api/v1/ws/ticket", {
+      const { ticket } = await apiRequest<{ ticket: string }>(conn, "/api/v1/ws/ticket", {
         method: "POST",
-        body: JSON.stringify({ workspace_id: this.conn.workspaceId }),
+        body: JSON.stringify({ workspace_id: conn.workspaceId }),
       });
-      const wsBase = this.conn.backendUrl.replace(/\/+$/, "").replace(/^http/i, "ws");
+      const wsBase = conn.backendUrl.replace(/\/+$/, "").replace(/^http/i, "ws");
       const sock = new WebSocket(`${wsBase}/ws?ticket=${encodeURIComponent(ticket)}`);
       this.ws = sock;
 

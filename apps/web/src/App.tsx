@@ -58,9 +58,31 @@ import {
   compressImageAndStripExif,
   getInstanceCacheKey,
   loadConnection,
+  onConnectionChange,
   saveConnection,
   type InstanceConnection,
 } from "./lib/api.js";
+import {
+  enqueueOutboxEntry,
+  flushOfflineOutbox,
+  loadOutbox,
+  mergeBugsWithOutbox,
+  mergeItemsWithOutbox,
+  mergeTasksWithOutbox,
+  saveOfflineMedia,
+  type OutboxEntry,
+} from "./lib/offline-queue.js";
+import {
+  ALL_REFRESH_SCOPES,
+  ScopedRefreshCoalescer,
+  applyApprovalDecisionEnvelope,
+  applyApprovalRequestEnvelope,
+  applyPresenceEnvelope,
+  applyRunEventBatchEnvelope,
+  applyTaskClaimedEnvelope,
+  scopesForSyncChangedEnvelope,
+  type RefreshScope,
+} from "./lib/realtime-sync.js";
 import { KumepoWebSocketClient } from "./lib/ws.js";
 
 type TabId = "today" | "inbox" | "tasks" | "projects" | "agents" | "bugs" | "workspace" | "settings";
@@ -73,6 +95,8 @@ interface CaptureItem {
   status: string;
   created_at: string;
   attachment_ids?: string[];
+  pending_sync?: boolean;
+  local_screenshot_name?: string;
 }
 
 interface ProjectItem {
@@ -130,6 +154,7 @@ interface BugItem {
   status: string;
   analysis_json?: string | null;
   created_at: string;
+  pending_sync?: boolean;
 }
 
 interface ProviderItem {
@@ -201,6 +226,10 @@ export const App: React.FC = () => {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [hasLoadedCloud, setHasLoadedCloud] = useState<boolean>(false);
+  const [tasksNextCursor, setTasksNextCursor] = useState<string | null>(null);
+  const [tasksHasMore, setTasksHasMore] = useState<boolean>(false);
+  const [loadingMoreTasks, setLoadingMoreTasks] = useState<boolean>(false);
+  const [pendingOutboxCount, setPendingOutboxCount] = useState<number>(() => loadOutbox(conn.backendUrl).length);
 
   // Domain state (persisted locally for Local Mode / Offline-First)
   const cacheTasksKey = getInstanceCacheKey(conn.backendUrl, "tasks");
@@ -210,7 +239,8 @@ export const App: React.FC = () => {
   const [tasks, setTasks] = useState<Task[]>(() => {
     try {
       const saved = localStorage.getItem(cacheTasksKey);
-      return saved ? (JSON.parse(saved) as Task[]) : [];
+      const cached = saved ? (JSON.parse(saved) as Task[]) : [];
+      return mergeTasksWithOutbox(cached, loadOutbox(conn.backendUrl));
     } catch {
       return [];
     }
@@ -218,7 +248,8 @@ export const App: React.FC = () => {
   const [items, setItems] = useState<CaptureItem[]>(() => {
     try {
       const saved = localStorage.getItem(cacheItemsKey);
-      return saved ? (JSON.parse(saved) as CaptureItem[]) : [];
+      const cached = saved ? (JSON.parse(saved) as CaptureItem[]) : [];
+      return mergeItemsWithOutbox(cached, loadOutbox(conn.backendUrl));
     } catch {
       return [];
     }
@@ -292,10 +323,44 @@ export const App: React.FC = () => {
   const [provVision, setProvVision] = useState<boolean>(true);
 
   const quickAddRef = useRef<HTMLInputElement | null>(null);
+  const connRef = useRef<InstanceConnection>(conn);
+  useEffect(() => {
+    connRef.current = conn;
+  }, [conn]);
+
   const selectedRunIdRef = useRef<string | null>(null);
   useEffect(() => {
     selectedRunIdRef.current = selectedRunId;
   }, [selectedRunId]);
+
+  const tasksNextCursorRef = useRef<string | null>(null);
+  useEffect(() => {
+    tasksNextCursorRef.current = tasksNextCursor;
+  }, [tasksNextCursor]);
+
+  const refreshCoalescerRef = useRef<ScopedRefreshCoalescer | null>(null);
+
+  // Stay synced when apiRequest automatically rotates expired access/refresh tokens in the background
+  useEffect(() => {
+    return onConnectionChange((updated) => {
+      setConn((prev) => {
+        if (
+          prev.mode === updated.mode &&
+          prev.backendUrl === updated.backendUrl &&
+          prev.workspaceId === updated.workspaceId &&
+          prev.accessToken === updated.accessToken &&
+          prev.refreshToken === updated.refreshToken
+        ) {
+          return prev;
+        }
+        return updated;
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    setPendingOutboxCount(loadOutbox(conn.backendUrl).length);
+  }, [conn.backendUrl]);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", darkMode ? "dark" : "light");
@@ -305,7 +370,13 @@ export const App: React.FC = () => {
   }, [darkMode]);
 
   useEffect(() => {
-    const onOnline = () => setIsOffline(false);
+    const onOnline = () => {
+      setIsOffline(false);
+      const active = connRef.current;
+      if (active.mode === "self_hosted" && active.accessToken && active.workspaceId) {
+        void refreshCloudScopes(["tasks", "items", "bugs"], active);
+      }
+    };
     const onOffline = () => setIsOffline(true);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
@@ -367,73 +438,241 @@ export const App: React.FC = () => {
 
   const isCloud = conn.mode === "self_hosted" && !!conn.accessToken && !!conn.workspaceId;
 
-  const refreshCloudWorkspace = async (activeConn = conn) => {
+  /**
+   * Fetches ONLY the requested workspace scopes (instead of all 9 endpoints on every event),
+   * flushes any pending offline outbox first, and preserves still-unsynced local tasks/items/bugs.
+   */
+  const refreshCloudScopes = async (
+    scopes: Iterable<RefreshScope>,
+    activeConn = connRef.current,
+    opts: { showLoading?: boolean } = {},
+  ) => {
     if (activeConn.mode !== "self_hosted" || !activeConn.accessToken || !activeConn.workspaceId) return;
-    setSyncState("loading");
+    const scopeSet = new Set(scopes);
+    if (scopeSet.size === 0) return;
+
+    const showLoading = opts.showLoading ?? scopeSet.size >= ALL_REFRESH_SCOPES.length;
+    if (showLoading) setSyncState("loading");
+
     try {
       const ws = activeConn.workspaceId;
-      const [tRes, iRes, pRes, dRes, rRes, aRes, bRes, prvRes, uRes] = await Promise.all([
-        apiRequest<{ tasks: Task[] }>(activeConn, `/api/v1/workspaces/${ws}/tasks`),
-        apiRequest<{ items: CaptureItem[] }>(activeConn, `/api/v1/workspaces/${ws}/items`),
-        apiRequest<{ projects: ProjectItem[] }>(activeConn, `/api/v1/workspaces/${ws}/projects`),
-        apiRequest<{ devices: RunnerDevice[] }>(activeConn, `/api/v1/workspaces/${ws}/devices`),
-        apiRequest<{ runs: AgentRunItem[] }>(activeConn, `/api/v1/workspaces/${ws}/runs`),
-        apiRequest<{ approvals: ApprovalItem[] }>(activeConn, `/api/v1/workspaces/${ws}/approvals`),
-        apiRequest<{ bugs: BugItem[] }>(activeConn, `/api/v1/workspaces/${ws}/bugs`),
-        apiRequest<{ providers: ProviderItem[] }>(activeConn, `/api/v1/workspaces/${ws}/providers`).catch(() => ({ providers: [] })),
-        apiRequest<Record<string, unknown>>(activeConn, `/api/v1/workspaces/${ws}/usage`).catch(() => null),
-      ]);
-      setTasks(tRes.tasks);
-      setItems(iRes.items);
-      setProjects(pRes.projects);
-      setDevices(dRes.devices);
-      setRuns(rRes.runs);
-      setApprovals(aRes.approvals);
-      setBugs(bRes.bugs);
-      setProviders(prvRes.providers);
-      setUsageSummary(uRes);
+
+      // Flush pending offline outbox BEFORE pulling fresh cloud state so local offline edits are confirmed first!
+      const preOutboxCount = loadOutbox(activeConn.backendUrl).length;
+      if (preOutboxCount > 0 && (typeof navigator === "undefined" || navigator.onLine)) {
+        const flushed = await flushOfflineOutbox(activeConn);
+        setPendingOutboxCount(flushed.remainingCount);
+        if (flushed.flushedCount > 0) {
+          if (flushed.flushedTaskIds.length > 0) scopeSet.add("tasks");
+          if (flushed.flushedCaptures > 0) {
+            scopeSet.add("items");
+            scopeSet.add("bugs");
+          }
+          showNotice("ok", `已同步 ${flushed.flushedCount} 项离线修改到云端`);
+        }
+      }
+
+      const reqs: Promise<void>[] = [];
+      if (scopeSet.has("tasks")) {
+        reqs.push(
+          apiRequest<{ tasks: Task[]; next_cursor?: string | null; has_more?: boolean }>(
+            activeConn,
+            `/api/v1/workspaces/${ws}/tasks?limit=250`,
+          ).then((tRes) => {
+            const currentOutbox = loadOutbox(activeConn.backendUrl);
+            setPendingOutboxCount(currentOutbox.length);
+            setTasks(mergeTasksWithOutbox(tRes.tasks, currentOutbox));
+            setTasksNextCursor(tRes.next_cursor ?? null);
+            setTasksHasMore(Boolean(tRes.has_more));
+          }),
+        );
+      }
+      if (scopeSet.has("items")) {
+        reqs.push(
+          apiRequest<{ items: CaptureItem[] }>(activeConn, `/api/v1/workspaces/${ws}/items`).then((iRes) => {
+            const currentOutbox = loadOutbox(activeConn.backendUrl);
+            setItems(mergeItemsWithOutbox(iRes.items, currentOutbox));
+          }),
+        );
+      }
+      if (scopeSet.has("projects")) {
+        reqs.push(
+          apiRequest<{ projects: ProjectItem[] }>(activeConn, `/api/v1/workspaces/${ws}/projects`).then((pRes) => {
+            setProjects(pRes.projects);
+          }),
+        );
+      }
+      if (scopeSet.has("devices")) {
+        reqs.push(
+          apiRequest<{ devices: RunnerDevice[] }>(activeConn, `/api/v1/workspaces/${ws}/devices`).then((dRes) => {
+            setDevices(dRes.devices);
+          }),
+        );
+      }
+      if (scopeSet.has("runs")) {
+        reqs.push(
+          apiRequest<{ runs: AgentRunItem[] }>(activeConn, `/api/v1/workspaces/${ws}/runs`).then((rRes) => {
+            setRuns(rRes.runs);
+          }),
+        );
+      }
+      if (scopeSet.has("approvals")) {
+        reqs.push(
+          apiRequest<{ approvals: ApprovalItem[] }>(activeConn, `/api/v1/workspaces/${ws}/approvals`).then((aRes) => {
+            setApprovals(aRes.approvals);
+          }),
+        );
+      }
+      if (scopeSet.has("bugs")) {
+        reqs.push(
+          apiRequest<{ bugs: BugItem[] }>(activeConn, `/api/v1/workspaces/${ws}/bugs`).then((bRes) => {
+            const currentOutbox = loadOutbox(activeConn.backendUrl);
+            setBugs(mergeBugsWithOutbox(bRes.bugs, currentOutbox));
+          }),
+        );
+      }
+      if (scopeSet.has("providers")) {
+        reqs.push(
+          apiRequest<{ providers: ProviderItem[] }>(activeConn, `/api/v1/workspaces/${ws}/providers`)
+            .catch(() => ({ providers: [] }))
+            .then((prvRes) => setProviders(prvRes.providers)),
+        );
+      }
+      if (scopeSet.has("usage")) {
+        reqs.push(
+          apiRequest<Record<string, unknown>>(activeConn, `/api/v1/workspaces/${ws}/usage`)
+            .catch(() => null)
+            .then((uRes) => setUsageSummary(uRes)),
+        );
+      }
+
+      await Promise.all(reqs);
       setSyncState("ok");
       setSyncError(null);
-      setHasLoadedCloud(true);
+      if (scopeSet.size >= ALL_REFRESH_SCOPES.length) {
+        setHasLoadedCloud(true);
+      }
       setLastSyncedAt(new Date().toISOString());
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to sync workspace";
-      setSyncState("error");
-      setSyncError(msg);
-      showNotice("error", msg);
+      if (showLoading) {
+        setSyncState("error");
+        setSyncError(msg);
+        showNotice("error", msg);
+      }
     }
   };
+
+  const refreshCloudWorkspace = async (activeConn = connRef.current) => {
+    await refreshCloudScopes(ALL_REFRESH_SCOPES, activeConn, { showLoading: true });
+  };
+
+  const handleLoadMoreTasks = async () => {
+    const activeConn = connRef.current;
+    const cursor = tasksNextCursorRef.current;
+    if (
+      activeConn.mode !== "self_hosted" ||
+      !activeConn.accessToken ||
+      !activeConn.workspaceId ||
+      !cursor ||
+      loadingMoreTasks
+    ) {
+      return;
+    }
+    setLoadingMoreTasks(true);
+    try {
+      const res = await apiRequest<{ tasks: Task[]; next_cursor?: string | null; has_more?: boolean }>(
+        activeConn,
+        `/api/v1/workspaces/${activeConn.workspaceId}/tasks?limit=250&cursor=${encodeURIComponent(cursor)}`,
+      );
+      const currentOutbox = loadOutbox(activeConn.backendUrl);
+      setTasks((prev) => mergeTasksWithOutbox([...prev, ...res.tasks], currentOutbox));
+      setTasksNextCursor(res.next_cursor ?? null);
+      setTasksHasMore(Boolean(res.has_more));
+    } catch (err) {
+      showNotice("error", err instanceof Error ? err.message : "加载更多任务失败");
+    } finally {
+      setLoadingMoreTasks(false);
+    }
+  };
+
+  const hasCloudAuth = Boolean(conn.accessToken);
 
   useEffect(() => {
     setHasLoadedCloud(false);
     setSyncError(null);
     setSyncState("idle");
-    if (conn.mode === "self_hosted" && conn.accessToken && conn.workspaceId) {
-      void refreshCloudWorkspace(conn);
+    setTasksNextCursor(null);
+    setTasksHasMore(false);
+
+    if (conn.mode === "self_hosted" && hasCloudAuth && conn.workspaceId) {
+      const coalescer = new ScopedRefreshCoalescer(async (dirtyScopes) => {
+        await refreshCloudScopes(dirtyScopes, connRef.current, { showLoading: false });
+      }, 800);
+      refreshCoalescerRef.current = coalescer;
+
+      void refreshCloudWorkspace(connRef.current);
+
       const wsClient = new KumepoWebSocketClient(
-        conn,
+        () => connRef.current,
         (env) => {
-          if (env.type === "sync.changed" || env.type === "presence" || env.type === "approval.request" || env.type === "task.claimed") {
-            void refreshCloudWorkspace(conn);
-          } else if (env.type === "run.event.batch" && env.run_id) {
-            if (selectedRunIdRef.current === env.run_id) {
-              const incoming = (env.payload.events as RunEvent[]) ?? [];
-              setSelectedRunEvents((prev) => {
-                const seen = new Set(prev.map((e) => e.sequence));
-                return [...prev, ...incoming.filter((e) => !seen.has(e.sequence))];
-              });
+          if (env.type === "presence") {
+            setDevices((prev) => {
+              const res = applyPresenceEnvelope(prev, env);
+              if (res.scopesToRefresh.length > 0) coalescer.schedule(res.scopesToRefresh);
+              return res.devices;
+            });
+          } else if (env.type === "run.event.batch") {
+            let nextScopes: RefreshScope[] = [];
+            setRuns((prevRuns) => {
+              const res = applyRunEventBatchEnvelope(prevRuns, selectedRunIdRef.current, [], env);
+              nextScopes = res.scopesToRefresh;
+              return res.runs;
+            });
+            if (selectedRunIdRef.current && (env.run_id ?? env.payload.run_id) === selectedRunIdRef.current) {
+              const incoming = Array.isArray(env.payload.events) ? (env.payload.events as RunEvent[]) : [];
+              if (incoming.length > 0) {
+                setSelectedRunEvents((prev) => {
+                  const seen = new Set(prev.map((e) => e.sequence));
+                  return [...prev, ...incoming.filter((e) => !seen.has(e.sequence))];
+                });
+              }
             }
-            void refreshCloudWorkspace(conn);
+            if (nextScopes.length > 0) coalescer.schedule(nextScopes);
+          } else if (env.type === "task.claimed") {
+            setRuns((prev) => {
+              const res = applyTaskClaimedEnvelope(prev, env);
+              if (res.scopesToRefresh.length > 0) coalescer.schedule(res.scopesToRefresh);
+              return res.runs;
+            });
+          } else if (env.type === "approval.request") {
+            setApprovals((prev) => {
+              const res = applyApprovalRequestEnvelope(prev, env);
+              if (res.scopesToRefresh.length > 0) coalescer.schedule(res.scopesToRefresh);
+              return res.approvals;
+            });
+          } else if (env.type === "approval.decision") {
+            setApprovals((prev) => {
+              const res = applyApprovalDecisionEnvelope(prev, env);
+              if (res.scopesToRefresh.length > 0) coalescer.schedule(res.scopesToRefresh);
+              return res.approvals;
+            });
+          } else if (env.type === "sync.changed") {
+            coalescer.schedule(scopesForSyncChangedEnvelope(env));
           }
         },
         (st) => setWsStatus(st),
       );
       wsClient.start();
-      return () => wsClient.stop();
+      return () => {
+        wsClient.stop();
+        coalescer.dispose();
+        refreshCoalescerRef.current = null;
+      };
     } else {
       setWsStatus("disconnected");
     }
-  }, [conn.mode, conn.workspaceId, conn.accessToken]);
+  }, [conn.mode, conn.backendUrl, conn.workspaceId, hasCloudAuth]);
 
   const handleOrganizeItem = async (itemId: string) => {
     const pid = selectedProviderId || providers[0]?.id;
@@ -476,7 +715,7 @@ export const App: React.FC = () => {
         }),
       });
       showNotice("ok", `已采纳草案并创建 Todo：${s.title}`);
-      await refreshCloudWorkspace();
+      await refreshCloudScopes(["tasks", "items"]);
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "创建 Todo 失败");
     }
@@ -495,7 +734,7 @@ export const App: React.FC = () => {
         body: JSON.stringify({ provider_id: pid }),
       });
       showNotice("ok", "多模态 Bug 分析完成，已生成验证优先 Todo 草案");
-      await refreshCloudWorkspace();
+      await refreshCloudScopes(["bugs"]);
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "Bug 分析失败");
     } finally {
@@ -512,7 +751,7 @@ export const App: React.FC = () => {
         { method: "POST" },
       );
       showNotice("ok", `已采纳并创建 ${res.created_task_ids.length} 条带依赖关系的验证/修复 Todo`);
-      await refreshCloudWorkspace();
+      await refreshCloudScopes(["tasks", "bugs"]);
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "采纳草案失败");
     }
@@ -626,36 +865,41 @@ export const App: React.FC = () => {
     const now = new Date().toISOString();
     const lastSort = tasks.length > 0 ? tasks[tasks.length - 1]!.sort_key : null;
     const sortKey = generateSortKeyBetween(lastSort, null);
+    const title = newTaskTitle.trim();
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const taskId = makeLocalId("tsk");
+    const createPayload = {
+      id: taskId,
+      title,
+      priority: newTaskPriority,
+      all_day_date: newTaskDueDate || null,
+      timezone: tz,
+      sort_key: sortKey,
+    };
 
     if (conn.mode === "self_hosted" && conn.accessToken && conn.workspaceId && !isOffline) {
       try {
         const created = await apiRequest<Task>(conn, `/api/v1/workspaces/${conn.workspaceId}/tasks`, {
           method: "POST",
-          body: JSON.stringify({
-            title: newTaskTitle.trim(),
-            priority: newTaskPriority,
-            all_day_date: newTaskDueDate || null,
-            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-            sort_key: sortKey,
-          }),
+          body: JSON.stringify(createPayload),
         });
-        setTasks((prev) => [created, ...prev]);
+        setTasks((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
         setNewTaskTitle("");
         showNotice("ok", "Task saved & synced");
         return;
       } catch (err) {
-        showNotice("error", `Cloud sync failed; saved locally: ${err instanceof Error ? err.message : ""}`);
+        showNotice("error", `云端提交失败，已写入本地待同步队列：${err instanceof Error ? err.message : ""}`);
       }
     }
 
     const localTask: Task = {
-      id: makeLocalId("tsk"),
+      id: taskId,
       workspace_id: conn.workspaceId ?? "local_ws",
       project_id: null,
       list_id: null,
       parent_id: null,
       source_item_id: null,
-      title: newTaskTitle.trim(),
+      title,
       description: "",
       status: "open",
       priority: newTaskPriority,
@@ -665,7 +909,7 @@ export const App: React.FC = () => {
       due_at: null,
       start_at: null,
       all_day_date: newTaskDueDate || null,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      timezone: tz,
       estimate_minutes: null,
       sort_key: sortKey,
       recurrence_rule: null,
@@ -681,23 +925,49 @@ export const App: React.FC = () => {
       version: 1,
       deleted_at: null,
     };
-    setTasks((prev) => [localTask, ...prev]);
+
+    if (conn.mode === "self_hosted" && conn.workspaceId) {
+      const entry: OutboxEntry = {
+        id: makeLocalId("out"),
+        kind: "task.create",
+        local_task_id: taskId,
+        payload: createPayload,
+        optimistic_task: localTask,
+        created_at: now,
+      };
+      const updatedQueue = enqueueOutboxEntry(conn.backendUrl, entry);
+      setPendingOutboxCount(updatedQueue.length);
+    }
+
+    setTasks((prev) => [localTask, ...prev.filter((t) => t.id !== localTask.id)]);
     setNewTaskTitle("");
   };
 
   const handleSetTaskStatus = async (task: Task, nextStatus: TaskStatus) => {
+    const completedAt = nextStatus === "done" ? new Date().toISOString() : null;
     setTasks((prev) =>
-      prev.map((t) =>
-        t.id === task.id
-          ? { ...t, status: nextStatus, completed_at: nextStatus === "done" ? new Date().toISOString() : null }
-          : t,
-      ),
+      prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus, completed_at: completedAt } : t)),
     );
-    if (conn.mode === "self_hosted" && conn.accessToken && conn.workspaceId && !isOffline) {
-      await apiRequest(conn, `/api/v1/workspaces/${conn.workspaceId}/tasks/${task.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: nextStatus }),
-      }).catch(() => undefined);
+    if (conn.mode === "self_hosted" && conn.workspaceId) {
+      if (conn.accessToken && !isOffline) {
+        try {
+          await apiRequest(conn, `/api/v1/workspaces/${conn.workspaceId}/tasks/${task.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: nextStatus }),
+          });
+          return;
+        } catch {
+          // Fall through to persistent outbox so the status edit is never lost on refresh
+        }
+      }
+      const updatedQueue = enqueueOutboxEntry(conn.backendUrl, {
+        id: makeLocalId("out"),
+        kind: "task.patch",
+        task_id: task.id,
+        patch: { status: nextStatus, completed_at: completedAt },
+        created_at: new Date().toISOString(),
+      });
+      setPendingOutboxCount(updatedQueue.length);
     }
   };
 
@@ -766,26 +1036,81 @@ export const App: React.FC = () => {
         setCaptureText("");
         setCaptureScreenshot(null);
         setCaptureOpen(false);
-        await refreshCloudWorkspace();
+        await refreshCloudScopes(captureKind === "bug" ? ["bugs"] : ["items"]);
         return;
       } catch (err) {
-        showNotice("error", err instanceof Error ? err.message : "Failed to upload capture");
+        showNotice("error", `上传失败，已连同截图存入离线待同步队列：${err instanceof Error ? err.message : ""}`);
       }
     }
 
+    const localId = makeLocalId(captureKind === "bug" ? "bug" : "itm");
+    let screenshotRef: { media_id: string; filename: string; mime_type: string; size_bytes: number } | null = null;
+    if (captureScreenshot) {
+      const mediaId = makeLocalId("med");
+      await saveOfflineMedia(mediaId, captureScreenshot);
+      screenshotRef = {
+        media_id: mediaId,
+        filename: captureScreenshot.filename,
+        mime_type: captureScreenshot.mime_type,
+        size_bytes: captureScreenshot.size_bytes,
+      };
+    }
+
     const localItem: CaptureItem = {
-      id: makeLocalId("itm"),
-      source_type: captureScreenshot ? "image" : "text",
+      id: localId,
+      source_type: screenshotRef ? "image" : "text",
       intent_kind: captureKind,
       original_text: captureText.trim(),
       status: "inbox",
       created_at: now,
+      attachment_ids: screenshotRef ? [screenshotRef.media_id] : undefined,
+      pending_sync: conn.mode === "self_hosted",
+      local_screenshot_name: screenshotRef?.filename,
     };
-    setItems((prev) => [localItem, ...prev]);
+
+    const localBug: BugItem | undefined =
+      captureKind === "bug"
+        ? {
+            id: localId,
+            title: captureText.trim().slice(0, 90) || "Screenshot Bug Report",
+            description: captureText.trim(),
+            status: "open",
+            created_at: now,
+            pending_sync: conn.mode === "self_hosted",
+          }
+        : undefined;
+
+    if (conn.mode === "self_hosted" && conn.workspaceId) {
+      const updatedQueue = enqueueOutboxEntry(conn.backendUrl, {
+        id: makeLocalId("out"),
+        kind: "capture.create",
+        local_item_id: localId,
+        capture_kind: captureKind,
+        project_id: captureProjectId || null,
+        original_text: captureText.trim(),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+        screenshot_ref: screenshotRef,
+        optimistic_item: localItem,
+        optimistic_bug: localBug,
+        created_at: now,
+      });
+      setPendingOutboxCount(updatedQueue.length);
+    }
+
+    if (localBug) {
+      setBugs((prev) => [localBug, ...prev]);
+    } else {
+      setItems((prev) => [localItem, ...prev]);
+    }
     setCaptureText("");
     setCaptureScreenshot(null);
     setCaptureOpen(false);
-    showNotice("ok", "Saved locally to Inbox (offline-first)");
+    showNotice(
+      "ok",
+      screenshotRef
+        ? "已离线保存文字与截图，恢复联网后将自动上传"
+        : "已保存到本地待同步队列，恢复联网后自动同步",
+    );
   };
 
   const handleCreateProject = async (e: React.FormEvent) => {
@@ -798,7 +1123,7 @@ export const App: React.FC = () => {
           method: "POST",
           body: JSON.stringify({ name }),
         });
-        await refreshCloudWorkspace();
+        await refreshCloudScopes(["projects"]);
       } else {
         setProjects((p) => [...p, { id: makeLocalId("prj"), name, description: "", color_token: "accent.blue" }]);
       }
@@ -831,7 +1156,7 @@ export const App: React.FC = () => {
       });
       setDispatchPrompt("");
       showNotice("ok", `Dispatched run ${res.id} to authorized Runner`);
-      await refreshCloudWorkspace();
+      await refreshCloudScopes(["runs"]);
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "Dispatch failed");
     } finally {
@@ -869,7 +1194,7 @@ export const App: React.FC = () => {
         body: JSON.stringify({ decision }),
       });
       showNotice("ok", `Approval marked '${decision}'`);
-      await refreshCloudWorkspace();
+      await refreshCloudScopes(["approvals", "runs"]);
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "Failed to submit approval decision");
     } finally {
@@ -899,7 +1224,7 @@ export const App: React.FC = () => {
       setProvApiKey("");
       setProvName("");
       showNotice("ok", "Provider saved securely (AES-256-GCM encrypted in D1)");
-      await refreshCloudWorkspace();
+      await refreshCloudScopes(["providers"]);
     } catch (err) {
       showNotice("error", err instanceof Error ? err.message : "Failed to save provider");
     }
@@ -1200,7 +1525,13 @@ export const App: React.FC = () => {
               {isOffline ? "离线 · 本地保存" : connectionLabel}
               {isCloud && (
                 <span className="sync-sub">
-                  {syncState === "loading" ? "同步中…" : syncState === "error" ? "上次同步失败" : `上次同步 ${formatRelative(lastSyncedAt)}`}
+                  {pendingOutboxCount > 0
+                    ? `待同步 ${pendingOutboxCount} 项`
+                    : syncState === "loading"
+                      ? "同步中…"
+                      : syncState === "error"
+                        ? "上次同步失败"
+                        : `上次同步 ${formatRelative(lastSyncedAt)}`}
                 </span>
               )}
             </span>
@@ -1381,6 +1712,18 @@ export const App: React.FC = () => {
                       {renderTaskGroup(todaySections.done)}
                     </>
                   )}
+                  {tasksHasMore && (
+                    <div style={{ display: "flex", justifyContent: "center", marginTop: 14 }}>
+                      <button
+                        type="button"
+                        className="km-btn km-btn-sm"
+                        onClick={() => void handleLoadMoreTasks()}
+                        disabled={loadingMoreTasks}
+                      >
+                        {loadingMoreTasks ? "加载中…" : "加载更多任务"}
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
             </section>
@@ -1436,7 +1779,12 @@ export const App: React.FC = () => {
                               <span className="km-badge">{item.intent_kind}</span>
                               <span>{item.source_type}</span>
                               <span>{formatDateTime(item.created_at)}</span>
-                              {item.attachment_ids && item.attachment_ids.length > 0 && <span>{item.attachment_ids.length} 个附件</span>}
+                              {item.attachment_ids && item.attachment_ids.length > 0 && (
+                                <span>
+                                  {item.local_screenshot_name ? `离线截图：${item.local_screenshot_name}` : `${item.attachment_ids.length} 个附件`}
+                                </span>
+                              )}
+                              {item.pending_sync && <span className="km-badge km-badge-yellow">待同步</span>}
                             </div>
                           </div>
                           {conn.mode === "self_hosted" && (
@@ -1589,6 +1937,18 @@ export const App: React.FC = () => {
                           <SectionHeader title="已完成" count={filteredTasks.filter((t) => t.status === "done").length} />
                           {renderTaskGroup(filteredTasks.filter((t) => t.status === "done"))}
                         </>
+                      )}
+                      {tasksHasMore && (
+                        <div style={{ display: "flex", justifyContent: "center", marginTop: 14 }}>
+                          <button
+                            type="button"
+                            className="km-btn km-btn-sm"
+                            onClick={() => void handleLoadMoreTasks()}
+                            disabled={loadingMoreTasks}
+                          >
+                            {loadingMoreTasks ? "加载中…" : "加载更多任务"}
+                          </button>
+                        </div>
                       )}
                     </>
                   )}

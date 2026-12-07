@@ -122,41 +122,108 @@ export interface ParsedRRule {
 }
 
 const WEEKDAY_CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const;
+const SUPPORTED_RRULE_KEYS = new Set(["FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "BYMONTHDAY"]);
+
+function isValidCalendarYmd(ymd: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return false;
+  const [y, m, d] = ymd.split("-").map(Number) as [number, number, number];
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
 
 export function parseRRule(rule: string): ParsedRRule {
   const normalized = rule.replace(/^RRULE:/i, "").trim();
+  if (!normalized) {
+    throw new Error("RRULE must not be empty");
+  }
   const parts = new Map<string, string>();
-  for (const segment of normalized.split(";")) {
-    const [k, v] = segment.split("=");
-    if (k && v) parts.set(k.toUpperCase().trim(), v.toUpperCase().trim());
+  for (const rawSeg of normalized.split(";")) {
+    const segment = rawSeg.trim();
+    if (!segment) continue;
+    const eqIdx = segment.indexOf("=");
+    if (eqIdx <= 0 || eqIdx === segment.length - 1) {
+      throw new Error(`Malformed RRULE segment: ${segment}`);
+    }
+    const k = segment.slice(0, eqIdx).toUpperCase().trim();
+    const v = segment.slice(eqIdx + 1).toUpperCase().trim();
+    if (!SUPPORTED_RRULE_KEYS.has(k)) {
+      throw new Error(`Unsupported RRULE parameter: ${k}`);
+    }
+    parts.set(k, v);
   }
   const freq = parts.get("FREQ");
   if (freq !== "DAILY" && freq !== "WEEKLY" && freq !== "MONTHLY" && freq !== "YEARLY") {
-    throw new Error(`Unsupported RRULE FREQ: ${freq ?? "missing"}`);
+    throw new Error(`Unsupported RRULE FREQ: ${freq ?? "missing"} (allowed: DAILY, WEEKLY, MONTHLY, YEARLY)`);
   }
-  const interval = parts.has("INTERVAL") ? Number.parseInt(parts.get("INTERVAL")!, 10) : 1;
-  if (!Number.isFinite(interval) || interval < 1 || interval > 366) {
-    throw new Error(`Invalid RRULE INTERVAL: ${parts.get("INTERVAL")}`);
-  }
-  const count = parts.has("COUNT") ? Number.parseInt(parts.get("COUNT")!, 10) : undefined;
-  let untilDate: string | undefined;
-  if (parts.has("UNTIL")) {
-    const raw = parts.get("UNTIL")!.replace(/[^0-9]/g, "");
-    if (raw.length >= 8) {
-      untilDate = `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
+
+  let interval = 1;
+  if (parts.has("INTERVAL")) {
+    const rawInterval = parts.get("INTERVAL")!;
+    if (!/^\d+$/.test(rawInterval)) {
+      throw new Error(`Invalid RRULE INTERVAL: ${rawInterval}`);
+    }
+    interval = Number.parseInt(rawInterval, 10);
+    if (!Number.isFinite(interval) || interval < 1 || interval > 366) {
+      throw new Error(`Invalid RRULE INTERVAL: ${rawInterval} (allowed: 1..366)`);
     }
   }
-  const byDay = parts.has("BYDAY")
-    ? parts
-        .get("BYDAY")!
-        .split(",")
-        .filter((d) => (WEEKDAY_CODES as readonly string[]).includes(d))
-    : undefined;
-  const byMonthDay = parts.has("BYMONTHDAY")
-    ? Number.parseInt(parts.get("BYMONTHDAY")!, 10)
-    : undefined;
+
+  let count: number | undefined;
+  if (parts.has("COUNT")) {
+    const rawCount = parts.get("COUNT")!;
+    if (!/^\d+$/.test(rawCount)) {
+      throw new Error(`Invalid RRULE COUNT: ${rawCount}`);
+    }
+    count = Number.parseInt(rawCount, 10);
+    if (!Number.isFinite(count) || count < 1 || count > 1000) {
+      throw new Error(`Invalid RRULE COUNT: ${rawCount} (allowed: 1..1000)`);
+    }
+  }
+
+  let untilDate: string | undefined;
+  if (parts.has("UNTIL")) {
+    const rawUntil = parts.get("UNTIL")!;
+    const digits = rawUntil.replace(/[^0-9]/g, "");
+    const candidate = digits.length >= 8 ? `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}` : "";
+    if (!isValidCalendarYmd(candidate)) {
+      throw new Error(`Invalid RRULE UNTIL date: ${rawUntil}`);
+    }
+    untilDate = candidate;
+  }
+
+  let byDay: string[] | undefined;
+  if (parts.has("BYDAY")) {
+    const tokens = parts.get("BYDAY")!.split(",").map((d) => d.trim()).filter(Boolean);
+    if (tokens.length === 0 || tokens.some((d) => !(WEEKDAY_CODES as readonly string[]).includes(d))) {
+      throw new Error(`Invalid RRULE BYDAY: ${parts.get("BYDAY")}`);
+    }
+    byDay = tokens;
+  }
+
+  let byMonthDay: number | undefined;
+  if (parts.has("BYMONTHDAY")) {
+    const rawMd = parts.get("BYMONTHDAY")!;
+    if (!/^\d+$/.test(rawMd)) {
+      throw new Error(`Invalid RRULE BYMONTHDAY: ${rawMd}`);
+    }
+    byMonthDay = Number.parseInt(rawMd, 10);
+    if (!Number.isFinite(byMonthDay) || byMonthDay < 1 || byMonthDay > 31) {
+      throw new Error(`Invalid RRULE BYMONTHDAY: ${rawMd} (allowed: 1..31)`);
+    }
+  }
 
   return { freq, interval, count, untilDate, byDay, byMonthDay };
+}
+
+export function validateRRule(
+  rule: string,
+): { ok: true; parsed: ParsedRRule } | { ok: false; error: string } {
+  try {
+    return { ok: true, parsed: parseRRule(rule) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Invalid RRULE" };
+  }
 }
 
 export interface RecurrenceOccurrence {

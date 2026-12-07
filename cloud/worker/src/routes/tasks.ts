@@ -12,6 +12,7 @@ import { mergeEntityMutation } from "@kumepo/sync-engine";
 import {
   generateSortKeyBetween,
   getNextOccurrenceAfterCompletion,
+  validateRRule,
   wouldCreateDependencyCycle,
 } from "@kumepo/task-engine";
 import { requireWorkspacePermission } from "../auth.js";
@@ -272,6 +273,46 @@ function hydrateTaskRow(row: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
+interface TaskListCursor {
+  sort_key: string;
+  created_at: string;
+  id: string;
+}
+
+function encodeTaskCursor(row: Record<string, unknown>): string {
+  const payload: TaskListCursor = {
+    sort_key: String(row.sort_key ?? ""),
+    created_at: String(row.created_at ?? ""),
+    id: String(row.id ?? ""),
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function decodeTaskCursor(raw: string): TaskListCursor | null {
+  try {
+    const normalized = raw.replace(/-/g, "+").replace(/_/g, "/");
+    const padLen = (4 - (normalized.length % 4)) % 4;
+    const bin = atob(normalized + "=".repeat(padLen));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as Partial<TaskListCursor>;
+    if (
+      typeof parsed.sort_key !== "string" ||
+      typeof parsed.created_at !== "string" ||
+      typeof parsed.id !== "string" ||
+      !parsed.id
+    ) {
+      return null;
+    }
+    return { sort_key: parsed.sort_key, created_at: parsed.created_at, id: parsed.id };
+  } catch {
+    return null;
+  }
+}
+
 taskRoutes.get("/workspaces/:wsId/tasks", async (c) => {
   const wsId = c.req.param("wsId");
   const perm = await requireWorkspacePermission(c, wsId, "tasks.read");
@@ -279,6 +320,19 @@ taskRoutes.get("/workspaces/:wsId/tasks", async (c) => {
 
   const projectId = c.req.query("project_id");
   const status = c.req.query("status");
+  const rawLimit = c.req.query("limit");
+  const parsedLimit = rawLimit !== undefined ? Number.parseInt(rawLimit, 10) : 250;
+  const limit = Number.isFinite(parsedLimit) && parsedLimit >= 1 ? Math.min(parsedLimit, 250) : 250;
+
+  const rawCursor = c.req.query("cursor");
+  let cursor: TaskListCursor | null = null;
+  if (rawCursor) {
+    cursor = decodeTaskCursor(rawCursor);
+    if (!cursor) {
+      return jsonError(c, 400, "INVALID_CURSOR", "Malformed tasks pagination cursor");
+    }
+  }
+
   let sql = `SELECT * FROM tasks WHERE workspace_id = ? AND deleted_at IS NULL`;
   const binds: unknown[] = [wsId];
   if (projectId) {
@@ -289,13 +343,34 @@ taskRoutes.get("/workspaces/:wsId/tasks", async (c) => {
     sql += ` AND status = ?`;
     binds.push(status);
   }
-  sql += ` ORDER BY sort_key ASC, created_at DESC LIMIT 250`;
+  if (cursor) {
+    sql += ` AND (sort_key > ? OR (sort_key = ? AND created_at < ?) OR (sort_key = ? AND created_at = ? AND id > ?))`;
+    binds.push(
+      cursor.sort_key,
+      cursor.sort_key,
+      cursor.created_at,
+      cursor.sort_key,
+      cursor.created_at,
+      cursor.id,
+    );
+  }
+  // Stable total ordering (sort_key ASC, created_at DESC, id ASC) with limit+1 lookahead for keyset cursor pagination
+  sql += ` ORDER BY sort_key ASC, created_at DESC, id ASC LIMIT ?`;
+  binds.push(limit + 1);
 
   const res = await c.env.DB.prepare(sql)
     .bind(...binds)
     .all<Record<string, unknown>>();
 
-  return c.json({ tasks: res.results.map(hydrateTaskRow) });
+  const hasMore = res.results.length > limit;
+  const pageRows = hasMore ? res.results.slice(0, limit) : res.results;
+  const nextCursor = hasMore && pageRows.length > 0 ? encodeTaskCursor(pageRows[pageRows.length - 1]!) : null;
+
+  return c.json({
+    tasks: pageRows.map(hydrateTaskRow),
+    next_cursor: nextCursor,
+    has_more: hasMore,
+  });
 });
 
 taskRoutes.post("/workspaces/:wsId/tasks", async (c) => {
@@ -311,7 +386,26 @@ taskRoutes.post("/workspaces/:wsId/tasks", async (c) => {
   }
 
   const d = parsed.data;
+  const cleanRule = d.recurrence_rule?.trim() ? d.recurrence_rule.trim() : null;
+  if (cleanRule) {
+    const ruleCheck = validateRRule(cleanRule);
+    if (!ruleCheck.ok) {
+      return jsonError(c, 400, "INVALID_RECURRENCE_RULE", ruleCheck.error);
+    }
+  }
+
   const id = d.id ?? newId("tsk");
+  if (d.id) {
+    const existingById = await c.env.DB.prepare(`SELECT * FROM tasks WHERE id = ?`)
+      .bind(id)
+      .first<Record<string, unknown>>();
+    if (existingById) {
+      if (existingById.workspace_id === wsId) {
+        return c.json(hydrateTaskRow(existingById), 200);
+      }
+      return jsonError(c, 409, "CONFLICT", "Task ID already exists");
+    }
+  }
   const now = nowIso();
   const sortKey = d.sort_key ?? generateSortKeyBetween(null, null);
 
@@ -344,7 +438,7 @@ taskRoutes.post("/workspaces/:wsId/tasks", async (c) => {
       d.timezone,
       d.estimate_minutes ?? null,
       sortKey,
-      d.recurrence_rule ?? null,
+      cleanRule,
       JSON.stringify(d.tags),
       JSON.stringify(d.attachments),
       JSON.stringify(d.acceptance_criteria),
@@ -411,7 +505,79 @@ taskRoutes.patch("/workspaces/:wsId/tasks/:taskId", async (c) => {
         ? null
         : (existing.completed_at as string | null);
 
-  await c.env.DB.prepare(
+  const nextRecurrenceRule: string | null =
+    patch.recurrence_rule !== undefined
+      ? patch.recurrence_rule === null || String(patch.recurrence_rule).trim() === ""
+        ? null
+        : String(patch.recurrence_rule).trim()
+      : typeof existing.recurrence_rule === "string" && existing.recurrence_rule.trim()
+        ? existing.recurrence_rule.trim()
+        : null;
+
+  // Validate explicitly updated recurrence rules BEFORE any database write
+  if (patch.recurrence_rule !== undefined && nextRecurrenceRule !== null) {
+    const ruleCheck = validateRRule(nextRecurrenceRule);
+    if (!ruleCheck.ok) {
+      return jsonError(c, 400, "INVALID_RECURRENCE_RULE", ruleCheck.error);
+    }
+  }
+
+  const nextTitle = patch.title !== undefined ? String(patch.title) : existing.title;
+  const nextDescription = patch.description !== undefined ? String(patch.description) : existing.description;
+  const nextPriority = patch.priority !== undefined ? String(patch.priority) : existing.priority;
+  const nextProjectId = patch.project_id !== undefined ? patch.project_id : existing.project_id;
+  const nextListId = patch.list_id !== undefined ? patch.list_id : existing.list_id;
+  const nextAssigneeType = patch.assignee_type !== undefined ? String(patch.assignee_type) : existing.assignee_type;
+  const nextAssigneeId = patch.assignee_id !== undefined ? patch.assignee_id : existing.assignee_id;
+  const nextDueAt = patch.due_at !== undefined ? patch.due_at : existing.due_at;
+  const nextAllDayDate = patch.all_day_date !== undefined ? patch.all_day_date : existing.all_day_date;
+  const nextSortKey = patch.sort_key !== undefined ? String(patch.sort_key) : existing.sort_key;
+  const nextTagsJson = patch.tags !== undefined ? JSON.stringify(patch.tags) : existing.tags_json;
+  const nextAcceptanceJson =
+    patch.acceptance_criteria !== undefined
+      ? JSON.stringify(patch.acceptance_criteria)
+      : existing.acceptance_criteria_json;
+
+  // Pre-compute next recurrence occurrence BEFORE any DB write so invalid legacy rules fail atomically (zero partial write!)
+  let plannedNextRecurrence: { id: string; local_date: string; timezone: string; occurrence_id: string; seriesId: string } | null = null;
+  if (nextStatus === "done" && existing.status !== "done" && nextRecurrenceRule) {
+    const ruleCheck = validateRRule(nextRecurrenceRule);
+    if (!ruleCheck.ok) {
+      return jsonError(c, 400, "INVALID_RECURRENCE_RULE", ruleCheck.error);
+    }
+    const seriesId = String(existing.parent_id ?? existing.id);
+    let seriesAnchor = String(nextAllDayDate ?? String(existing.created_at ?? now).slice(0, 10));
+    if (existing.parent_id) {
+      const rootTask = await c.env.DB.prepare(
+        `SELECT all_day_date, created_at FROM tasks WHERE id = ? AND workspace_id = ?`,
+      )
+        .bind(seriesId, wsId)
+        .first<{ all_day_date: string | null; created_at: string | null }>();
+      if (rootTask) {
+        seriesAnchor = String(rootTask.all_day_date ?? (rootTask.created_at ? rootTask.created_at.slice(0, 10) : seriesAnchor));
+      }
+    }
+    const completedLocalDate = String(nextAllDayDate ?? now.slice(0, 10));
+    const nextOcc = getNextOccurrenceAfterCompletion({
+      seriesId,
+      rule: nextRecurrenceRule,
+      anchorLocalDate: seriesAnchor,
+      completedLocalDate,
+      timezone: String(existing.timezone ?? "UTC"),
+    });
+    if (nextOcc) {
+      plannedNextRecurrence = {
+        id: newId("tsk"),
+        local_date: nextOcc.local_date,
+        timezone: nextOcc.timezone,
+        occurrence_id: nextOcc.occurrence_id,
+        seriesId,
+      };
+    }
+  }
+
+  // Execute task update + next recurrence creation inside ONE atomic D1 batch transaction
+  const updateStmt = c.env.DB.prepare(
     `UPDATE tasks SET
       title = ?,
       description = ?,
@@ -431,80 +597,65 @@ taskRoutes.patch("/workspaces/:wsId/tasks/:taskId", async (c) => {
       updated_at = ?,
       version = ?
      WHERE id = ? AND workspace_id = ?`,
-  )
-    .bind(
-      patch.title !== undefined ? String(patch.title) : existing.title,
-      patch.description !== undefined ? String(patch.description) : existing.description,
-      nextStatus,
-      patch.priority !== undefined ? String(patch.priority) : existing.priority,
-      patch.project_id !== undefined ? patch.project_id : existing.project_id,
-      patch.list_id !== undefined ? patch.list_id : existing.list_id,
-      patch.assignee_type !== undefined ? String(patch.assignee_type) : existing.assignee_type,
-      patch.assignee_id !== undefined ? patch.assignee_id : existing.assignee_id,
-      patch.due_at !== undefined ? patch.due_at : existing.due_at,
-      patch.all_day_date !== undefined ? patch.all_day_date : existing.all_day_date,
-      patch.sort_key !== undefined ? String(patch.sort_key) : existing.sort_key,
-      patch.recurrence_rule !== undefined ? patch.recurrence_rule : existing.recurrence_rule,
-      patch.tags !== undefined ? JSON.stringify(patch.tags) : existing.tags_json,
-      patch.acceptance_criteria !== undefined
-        ? JSON.stringify(patch.acceptance_criteria)
-        : existing.acceptance_criteria_json,
-      completedAt,
-      now,
-      nextVersion,
-      taskId,
-      wsId,
-    )
-    .run();
+  ).bind(
+    nextTitle,
+    nextDescription,
+    nextStatus,
+    nextPriority,
+    nextProjectId,
+    nextListId,
+    nextAssigneeType,
+    nextAssigneeId,
+    nextDueAt,
+    nextAllDayDate,
+    nextSortKey,
+    nextRecurrenceRule,
+    nextTagsJson,
+    nextAcceptanceJson,
+    completedAt,
+    now,
+    nextVersion,
+    taskId,
+    wsId,
+  );
 
-  // If a recurring task just transitioned to done, materialize its next unique occurrence (idempotent via UNIQUE(workspace_id, recurrence_occurrence_id))
   let nextRecurrenceTaskId: string | null = null;
-  if (nextStatus === "done" && existing.status !== "done" && typeof existing.recurrence_rule === "string" && existing.recurrence_rule) {
-    const anchor = String(existing.all_day_date ?? now.slice(0, 10));
-    const nextOcc = getNextOccurrenceAfterCompletion({
-      seriesId: String(existing.parent_id ?? existing.id),
-      rule: existing.recurrence_rule,
-      anchorLocalDate: anchor,
-      completedLocalDate: anchor,
-      timezone: String(existing.timezone ?? "UTC"),
-    });
-    if (nextOcc) {
-      const nextId = newId("tsk");
-      const insertNext = await c.env.DB.prepare(
-        `INSERT OR IGNORE INTO tasks (
-          id, workspace_id, project_id, list_id, parent_id, title, description,
-          status, priority, assignee_type, assignee_id, creator_id,
-          all_day_date, timezone, sort_key, recurrence_rule, recurrence_occurrence_id,
-          tags_json, acceptance_criteria_json, created_at, updated_at, version
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-      )
-        .bind(
-          nextId,
-          wsId,
-          existing.project_id,
-          existing.list_id,
-          existing.parent_id ?? existing.id,
-          existing.title,
-          existing.description,
-          existing.priority,
-          existing.assignee_type,
-          existing.assignee_id,
-          existing.creator_id,
-          nextOcc.local_date,
-          nextOcc.timezone,
-          existing.sort_key,
-          existing.recurrence_rule,
-          nextOcc.occurrence_id,
-          existing.tags_json,
-          existing.acceptance_criteria_json,
-          now,
-          now,
-        )
-        .run();
-      if ((insertNext.meta?.changes ?? 0) > 0) {
-        nextRecurrenceTaskId = nextId;
-      }
+  if (plannedNextRecurrence) {
+    const insertNextStmt = c.env.DB.prepare(
+      `INSERT OR IGNORE INTO tasks (
+        id, workspace_id, project_id, list_id, parent_id, title, description,
+        status, priority, assignee_type, assignee_id, creator_id,
+        all_day_date, timezone, sort_key, recurrence_rule, recurrence_occurrence_id,
+        tags_json, acceptance_criteria_json, created_at, updated_at, version
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    ).bind(
+      plannedNextRecurrence.id,
+      wsId,
+      nextProjectId,
+      nextListId,
+      plannedNextRecurrence.seriesId,
+      nextTitle,
+      nextDescription,
+      nextPriority,
+      nextAssigneeType,
+      nextAssigneeId,
+      existing.creator_id,
+      plannedNextRecurrence.local_date,
+      plannedNextRecurrence.timezone,
+      nextSortKey,
+      nextRecurrenceRule,
+      plannedNextRecurrence.occurrence_id,
+      nextTagsJson,
+      nextAcceptanceJson,
+      now,
+      now,
+    );
+    const batchResults = await c.env.DB.batch([updateStmt, insertNextStmt]);
+    if ((batchResults[1]?.meta?.changes ?? 0) > 0) {
+      nextRecurrenceTaskId = plannedNextRecurrence.id;
     }
+  } else {
+    await updateStmt.run();
   }
 
   const updated = await c.env.DB.prepare(`SELECT * FROM tasks WHERE id = ?`).bind(taskId).first<Record<string, unknown>>();
@@ -520,6 +671,23 @@ taskRoutes.patch("/workspaces/:wsId/tasks/:taskId", async (c) => {
     version: nextVersion,
     actorId: perm.user.user_id,
   });
+
+  if (nextRecurrenceTaskId) {
+    const nextRow = await c.env.DB.prepare(`SELECT * FROM tasks WHERE id = ?`).bind(nextRecurrenceTaskId).first<Record<string, unknown>>();
+    if (nextRow) {
+      const nextHydrated = hydrateTaskRow(nextRow);
+      await appendChangeLog(c.env, {
+        workspaceId: wsId,
+        entityType: "task",
+        entityId: nextRecurrenceTaskId,
+        operation: "create",
+        changedFields: Object.keys(nextHydrated),
+        payload: nextHydrated,
+        version: 1,
+        actorId: perm.user.user_id,
+      });
+    }
+  }
 
   return c.json({ ...hydrated, next_recurrence_task_id: nextRecurrenceTaskId });
 });
@@ -699,6 +867,12 @@ taskRoutes.post("/sync/push", async (c) => {
     }
 
     if (mut.entity_type === "task") {
+      if (typeof mut.changed_fields.recurrence_rule === "string" && mut.changed_fields.recurrence_rule.trim()) {
+        const ruleCheck = validateRRule(mut.changed_fields.recurrence_rule.trim());
+        if (!ruleCheck.ok) {
+          return jsonError(c, 400, "INVALID_RECURRENCE_RULE", ruleCheck.error);
+        }
+      }
       const serverRow = await c.env.DB.prepare(
         `SELECT * FROM tasks WHERE id = ? AND workspace_id = ?`,
       )

@@ -85,16 +85,16 @@ export async function verifyAccessToken(
   if (parts.length !== 3) return null;
   const [headerB64, bodyB64, sigB64] = parts as [string, string, string];
   const signingInput = `${headerB64}.${bodyB64}`;
-  const key = await importHmacKey(secret);
-  const sigBytes = base64UrlToBytes(sigB64);
-  const valid = await crypto.subtle.verify(
-    "HMAC",
-    key,
-    sigBytes,
-    new TextEncoder().encode(signingInput),
-  );
-  if (!valid) return null;
   try {
+    const key = await importHmacKey(secret);
+    const sigBytes = base64UrlToBytes(sigB64);
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      sigBytes,
+      new TextEncoder().encode(signingInput),
+    );
+    if (!valid) return null;
     const payload = JSON.parse(new TextDecoder().decode(base64UrlToBytes(bodyB64))) as {
       sub: string;
       sid: string;
