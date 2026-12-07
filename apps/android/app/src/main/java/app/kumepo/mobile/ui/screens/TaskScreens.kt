@@ -286,16 +286,31 @@ fun PlanScreen(
             .background(c.canvas),
         contentPadding = ContentPadding,
     ) {
-        // 1. Top Coral Banner with frameless Pepo V2
+        // 1. Top Coral Banner with frameless Pepo V2 + embedded compact Project DDL / Progress / AI bar
         item(key = "plan_banner") {
             KumepoUnitBanner(
                 eyebrow = bannerEyebrow,
                 title = bannerTitle,
                 subtitle = bannerSubtitle,
                 trailingContent = {
-                    PepoMascot(state = pepoMood, size = 68.dp, frameless = true)
+                    PepoMascot(state = pepoMood, size = 62.dp, frameless = true)
                 },
-                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+                bottomContent = if (isProjectMode && activeProject != null) {
+                    {
+                        BannerCompactDdlStrip(
+                            project = activeProject,
+                            totalTasks = activeTodos.size + doneTodos.size,
+                            doneTasks = doneTodos.size,
+                            aiConnected = settings.isConnected && agent.providers.isNotEmpty(),
+                            aiReviewBusy = aiReviewBusy,
+                            onEditDdl = { editingDdlProject = activeProject },
+                            onTriggerAiReview = { onAiReviewProject(activeProject, scopedTasks, scopedItems) },
+                        )
+                    }
+                } else {
+                    null
+                },
+                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
             )
         }
 
@@ -304,7 +319,7 @@ fun PlanScreen(
             SmoothLoadingBar(visible = aiReviewBusy, modifier = Modifier.padding(bottom = 6.dp))
         }
 
-        // 2. Mode-specific navigation header (clean Project strip OR clean 2-tab Time toggle — ZERO search/filter clutter!)
+        // 2. Mode-specific navigation strip (compact Project pills OR 2-tab Time toggle)
         if (isProjectMode) {
             item(key = "project_strip") {
                 ProjectStrip(
@@ -319,36 +334,18 @@ fun PlanScreen(
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
-
-            // 3. Single focused Project DDL Countdown + Progress Bar + AI Review Card
-            if (activeProject != null) {
-                item(key = "project_ddl_${activeProject.id}") {
-                    ProjectDdlProgressCard(
-                        project = activeProject,
-                        totalTasks = activeTodos.size + doneTodos.size,
-                        doneTasks = doneTodos.size,
-                        aiConnected = settings.isConnected && agent.providers.isNotEmpty(),
-                        aiReviewBusy = aiReviewBusy,
-                        onEditDdl = { editingDdlProject = activeProject },
-                        onTriggerAiReview = {
-                            onAiReviewProject(activeProject, scopedTasks, scopedItems)
-                        },
-                        modifier = Modifier.padding(bottom = 14.dp),
-                    )
-                }
-            }
         } else {
             item(key = "time_mode_switch") {
                 SegmentedControl(
                     options = listOf("today" to "今天", "all" to "全部日程"),
                     selected = timeSubTab,
                     onSelect = { timeSubTab = it },
-                    modifier = Modifier.padding(bottom = 14.dp),
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
         }
 
-        // 4. Pure Card Stream (Color + Solid / Dashed / Translucent encode every state!)
+        // 3. Pure Card Stream — Inspiration cards pinned AT THE VERY TOP for instant swipe/one-tap triage!
         if (aiSuggestions.isEmpty() && activeTodos.isEmpty() && scopedItems.isEmpty() && doneTodos.isEmpty()) {
             item(key = "empty_plan") {
                 EmptyState(
@@ -359,7 +356,19 @@ fun PlanScreen(
                 )
             }
         } else {
-            // 4a. AI Suggested Cards (warm apricot + dashed coral border)
+            // 3a. Pinned Top: Dashed Honey-Yellow Inspiration Cards (swipe right -> Todo, swipe left -> Strike, or 1-tap!)
+            items(scopedItems.size, key = { idx -> "insp_${scopedItems[idx].id}" }) { idx ->
+                val item = scopedItems[idx]
+                FlippableInspirationCard(
+                    item = item,
+                    onConvertToTodo = { onConvertItem(item, activeProject?.id) },
+                    onDispatchIdea = { onDispatchItem(item, activeProject?.id) },
+                    onDelete = { onDeleteItem(item) },
+                    modifier = Modifier.padding(bottom = 11.dp),
+                )
+            }
+
+            // 3b. AI Suggested Cards (warm apricot + dashed coral border)
             cardSection(
                 key = "ai_sug",
                 tasks = aiSuggestions,
@@ -375,7 +384,7 @@ fun PlanScreen(
                 onDispatch = onDispatchTask,
             )
 
-            // 4b. Active Solid Todo Cards (rose-coral urgent/overdue, pure white normal)
+            // 3c. Active Solid Todo Cards (rose-coral urgent/overdue, pure white normal)
             cardSection(
                 key = "active",
                 tasks = activeTodos,
@@ -391,19 +400,7 @@ fun PlanScreen(
                 onDispatch = onDispatchTask,
             )
 
-            // 4c. Dashed Honey-Yellow Inspiration Cards (directly inline in the project/time feed!)
-            items(scopedItems.size, key = { idx -> "insp_${scopedItems[idx].id}" }) { idx ->
-                val item = scopedItems[idx]
-                FlippableInspirationCard(
-                    item = item,
-                    onConvertToTodo = { onConvertItem(item, activeProject?.id) },
-                    onDispatchIdea = { onDispatchItem(item, activeProject?.id) },
-                    onDelete = { onDeleteItem(item) },
-                    modifier = Modifier.padding(bottom = 11.dp),
-                )
-            }
-
-            // 4d. Translucent Faded Completed Cards (collapsible quietly below)
+            // 3d. Translucent Faded Completed Cards (collapsible quietly below)
             if (doneTodos.isNotEmpty()) {
                 item(key = "done_toggle") {
                     Row(
@@ -636,14 +633,10 @@ private fun ProjectStrip(
 }
 
 /**
- * Single focused Project DDL Countdown + Progress Bar + AI Review Card:
- *  - Normal (>3 days): warm sand/honey palette.
- *  - Soon (0..3 days): warm Apricot-Coral accent (`#E46442`).
- *  - Overdue (<0 days): strawberry Rose danger (`#C93852`).
- *  - Flat, crisp, zero drop shadow.
+ * Compact slim DDL Countdown + Progress + AI Review strip embedded directly inside the top Coral Banner.
  */
 @Composable
-private fun ProjectDdlProgressCard(
+private fun BannerCompactDdlStrip(
     project: UnifiedProject,
     totalTasks: Int,
     doneTasks: Int,
@@ -651,139 +644,97 @@ private fun ProjectDdlProgressCard(
     aiReviewBusy: Boolean,
     onEditDdl: () -> Unit,
     onTriggerAiReview: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val c = LocalKumepoColors.current
     val ddl = Dates.parse(project.deadlineDate)
     val daysLeft = ddl?.let(Dates::daysUntil)
 
     val isOverdue = daysLeft != null && daysLeft < 0
     val isUrgentSoon = daysLeft != null && daysLeft in 0..3
 
-    val cardBg = when {
-        isOverdue -> if (c.isDark) Color(0xFF351B21) else Color(0xFFFFF0F3)
-        isUrgentSoon -> if (c.isDark) Color(0xFF362219) else Color(0xFFFFF3EC)
-        else -> c.surface
-    }
-    val cardBorder = when {
-        isOverdue -> c.danger
-        isUrgentSoon -> Color(0xFFE46442)
-        else -> c.hairline
-    }
     val ddlPillBg = when {
-        isOverdue -> c.danger
-        isUrgentSoon -> Color(0xFFE46442)
-        ddl != null -> if (c.isDark) Color(0xFF423523) else Color(0xFFFFF3D6)
-        else -> c.surfaceMuted
+        isOverdue -> Color(0xFF8A1C32)
+        isUrgentSoon -> Color.White
+        ddl != null -> Color(0xFFFFF3D4)
+        else -> Color.White.copy(alpha = 0.20f)
     }
     val ddlPillFg = when {
-        isOverdue || isUrgentSoon -> Color.White
-        ddl != null -> if (c.isDark) Color(0xFFFFDF8A) else Color(0xFF8A5D00)
-        else -> c.inkSecondary
-    }
-    val barFillColor = when {
-        isOverdue -> c.danger
-        isUrgentSoon -> Color(0xFFE46442)
-        else -> c.accent
+        isOverdue -> Color.White
+        isUrgentSoon -> Color(0xFFC24A2B)
+        ddl != null -> Color(0xFF7A4E00)
+        else -> Color.White
     }
 
     val ddlLabel = when {
-        ddl == null -> "设置项目 DDL"
-        daysLeft!! < 0 -> "DDL · 已逾期 ${-daysLeft} 天"
-        daysLeft == 0L -> "DDL · 今天截止"
-        else -> "DDL · 剩 $daysLeft 天（${ddl.monthValue}月${ddl.dayOfMonth}日）"
+        ddl == null -> "设 DDL"
+        daysLeft!! < 0 -> "逾期 ${-daysLeft} 天"
+        daysLeft == 0L -> "今天截止"
+        else -> "剩 $daysLeft 天 · ${ddl.monthValue}/${ddl.dayOfMonth}"
     }
 
     val progress = if (totalTasks > 0) (doneTasks.toFloat() / totalTasks.toFloat()).coerceIn(0f, 1f) else 0f
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(KumepoShapes.card)
-            .background(cardBg)
-            .border(1.5.dp, cardBorder, KumepoShapes.card)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
+        // Compact tappable DDL pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(ddlPillBg)
+                .clickable(role = Role.Button, onClick = onEditDdl)
+                .padding(horizontal = 9.dp, vertical = 4.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(ddlPillBg)
-                    .clickable(role = Role.Button, onClick = onEditDdl)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-                Icon(Icons.Outlined.Event, contentDescription = null, tint = ddlPillFg, modifier = Modifier.size(13.5.dp))
-                Spacer(Modifier.width(5.dp))
-                Text(ddlLabel, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = ddlPillFg, maxLines = 1)
-            }
+            Icon(Icons.Outlined.Event, contentDescription = null, tint = ddlPillFg, modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(ddlLabel, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ddlPillFg, maxLines = 1)
+        }
 
-            Spacer(Modifier.weight(1f))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (aiConnected) c.accentSoft else c.surfaceMuted)
-                    .border(
-                        1.dp,
-                        if (aiConnected) c.accent.copy(alpha = 0.45f) else c.hairline,
-                        RoundedCornerShape(999.dp),
-                    )
-                    .clickable(enabled = !aiReviewBusy, role = Role.Button, onClick = onTriggerAiReview)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-                Icon(
-                    Icons.Outlined.AutoAwesome,
-                    contentDescription = null,
-                    tint = if (aiConnected) c.accent else c.inkTertiary,
-                    modifier = Modifier.size(13.5.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    if (aiReviewBusy) "巡检中…" else "AI 巡检",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (aiConnected) c.accent else c.inkSecondary,
+        // Slim integrated progress bar + compact ratio
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(5.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.White.copy(alpha = 0.24f)),
+        ) {
+            if (progress > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White),
                 )
             }
         }
+        Text(
+            text = "$doneTasks/$totalTasks",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White.copy(alpha = 0.92f),
+            maxLines = 1,
+        )
 
-        Spacer(Modifier.height(10.dp))
-
+        // Compact AI project review pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.White.copy(alpha = if (aiConnected) 0.26f else 0.16f))
+                .clickable(enabled = !aiReviewBusy, role = Role.Button, onClick = onTriggerAiReview)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (c.isDark) Color(0xFF3D332C) else Color(0xFFEFE5DA)),
-            ) {
-                if (progress > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(barFillColor),
-                    )
-                }
-            }
+            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(3.dp))
             Text(
-                text = if (totalTasks == 0) "待开始" else "已完成 $doneTasks / $totalTasks",
-                fontSize = 12.sp,
+                if (aiReviewBusy) "巡检中" else "AI 巡检",
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = c.inkSecondary,
+                color = Color.White,
                 maxLines = 1,
-                overflow = TextOverflow.Clip,
             )
         }
     }

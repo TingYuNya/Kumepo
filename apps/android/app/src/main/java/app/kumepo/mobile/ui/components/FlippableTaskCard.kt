@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -33,8 +34,12 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +58,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -561,12 +568,14 @@ fun FlippableTaskCard(
 }
 
 /**
- * Honey-Yellow Dashed Flippable Inspiration Card (`灵感卡片`):
- *  - Distinct honey-butter cream wash + dashed caramel border (`颜色 + 虚实`) so ideas stand out
- *    from solid Todo cards at a glance right inside the Project/Time card stream.
- *  - Front: brief idea preview + source cue.
- *  - Back: full text + Convert to Solid Todo / Dispatch to Agent / Delete.
+ * Honey-Yellow Dashed Flippable Inspiration Card (`灵感卡片`), pinned above all Todo cards:
+ *  - Distinct honey-butter cream wash + dashed caramel border (`颜色 + 虚实`).
+ *  - Ultra-fast triage right on the front:
+ *      1. Swipe RIGHT (`→`) to convert directly into a solid Todo; Swipe LEFT (`←`) to strike off / delete (with Undo).
+ *      2. Compact one-tap `✕` (划掉) and `✓ 待办` (设为待办) pills on the top-right.
+ *      3. Tap card body to 3D-flip for full text or 「派给 Agent」.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FlippableInspirationCard(
     item: LocalCaptureItem,
@@ -578,6 +587,7 @@ fun FlippableInspirationCard(
     val c = LocalKumepoColors.current
     val reduceMotion = LocalReduceMotion.current
     val density = LocalDensity.current.density
+    val haptic = LocalHapticFeedback.current
 
     var flipped by rememberSaveable(item.id) { mutableStateOf(false) }
     val rotation by animateFloatAsState(
@@ -603,7 +613,7 @@ fun FlippableInspirationCard(
     val sourceLabel = when (item.sourceType) {
         "voice" -> "语音灵感"
         "image" -> "截图灵感"
-        else -> "灵感卡片"
+        else -> "灵感"
     }
     val sourceIcon = when (item.sourceType) {
         "voice" -> Icons.Outlined.Mic
@@ -612,145 +622,222 @@ fun FlippableInspirationCard(
     }
     val cardShape = KumepoShapes.card
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                rotationY = rotation
-                cameraDistance = 14f * density
-            },
-    ) {
-        if (!showingBack) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(honeyBg)
-                    .statusCardBorder(color = honeyBorder, strokeWidth = 1.6.dp, cornerRadius = 18.dp, dashed = true)
-                    .clickable(role = Role.Button) { flipped = true }
-                    .padding(horizontal = 16.dp, vertical = 13.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(sourceIcon, null, tint = honeyInk, modifier = Modifier.size(14.dp))
-                    Text(sourceLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = honeyInk)
-                    Spacer(Modifier.weight(1f))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(honeyChipBg)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    ) {
-                        Icon(Icons.Outlined.Autorenew, null, tint = honeyInk, modifier = Modifier.size(12.5.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text("翻面", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = honeyInk)
-                    }
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { target ->
+            when (target) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onConvertToTodo()
+                    true
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = displayTitle,
-                    fontSize = 15.5.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.inkPrimary,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                SwipeToDismissBoxValue.EndToStart -> {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onDelete()
+                    true
+                }
+                SwipeToDismissBoxValue.Settled -> false
             }
-        } else {
-            Column(
+        },
+        positionalThreshold = { totalDistance -> totalDistance * 0.30f },
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = !flipped,
+        enableDismissFromEndToStart = !flipped,
+        modifier = modifier.fillMaxWidth(),
+        backgroundContent = {
+            val dir = dismissState.dismissDirection
+            val isPromote = dir == SwipeToDismissBoxValue.StartToEnd
+            val isStrike = dir == SwipeToDismissBoxValue.EndToStart
+            val bg = when {
+                isPromote -> if (c.isDark) Color(0xFFB55132) else Color(0xFFE46442)
+                isStrike -> c.danger
+                else -> Color.Transparent
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (isPromote) Arrangement.Start else Arrangement.End,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { rotationY = 180f }
+                    .fillMaxSize()
                     .clip(cardShape)
-                    .background(honeyBg)
-                    .statusCardBorder(color = honeyBorder, strokeWidth = 1.8.dp, cornerRadius = 18.dp, dashed = true)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .background(bg)
+                    .padding(horizontal = 20.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                if (isPromote) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("设为待办", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                } else if (isStrike) {
+                    Text("划掉灵感", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Outlined.Close, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+            }
+        },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    rotationY = rotation
+                    cameraDistance = 14f * density
+                },
+        ) {
+            if (!showingBack) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(role = Role.Button) { flipped = false },
+                        .clip(cardShape)
+                        .background(honeyBg)
+                        .statusCardBorder(color = honeyBorder, strokeWidth = 1.6.dp, cornerRadius = 18.dp, dashed = true)
+                        .clickable(role = Role.Button) { flipped = true }
+                        .padding(horizontal = 15.dp, vertical = 12.dp),
                 ) {
-                    Icon(sourceIcon, null, tint = honeyInk, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(sourceIcon, null, tint = honeyInk, modifier = Modifier.size(14.dp))
+                        Text(sourceLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = honeyInk)
+                        Spacer(Modifier.weight(1f))
+
+                        // Fast one-tap strike-off (`划掉`)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (c.isDark) Color(0xFF47371B) else Color(0xFFFCEBC0))
+                                .clickable(role = Role.Button) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onDelete()
+                                },
+                        ) {
+                            Icon(Icons.Outlined.Close, contentDescription = "划掉灵感", tint = honeyInk, modifier = Modifier.size(15.dp))
+                        }
+
+                        // Fast one-tap promote to solid Todo (`设为待办`)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .height(28.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (c.isDark) c.accent else Color(0xFFE46442))
+                                .clickable(role = Role.Button) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onConvertToTodo()
+                                }
+                                .padding(horizontal = 10.dp),
+                        ) {
+                            Icon(Icons.Filled.Check, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(13.5.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("待办", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = c.onAccent)
+                        }
+                    }
+                    Spacer(Modifier.height(7.dp))
                     Text(
-                        sourceLabel,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = honeyInk,
-                        modifier = Modifier.weight(1f),
+                        text = displayTitle,
+                        fontSize = 15.sp,
+                        lineHeight = 21.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.inkPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { rotationY = 180f }
+                        .clip(cardShape)
+                        .background(honeyBg)
+                        .statusCardBorder(color = honeyBorder, strokeWidth = 1.8.dp, cornerRadius = 18.dp, dashed = true)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(honeyChipBg)
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) { flipped = false },
                     ) {
-                        Icon(Icons.Outlined.Autorenew, null, tint = honeyInk, modifier = Modifier.size(13.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text("正面", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = honeyInk)
+                        Icon(sourceIcon, null, tint = honeyInk, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            sourceLabel,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = honeyInk,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(honeyChipBg)
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        ) {
+                            Icon(Icons.Outlined.Autorenew, null, tint = honeyInk, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("正面", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = honeyInk)
+                        }
                     }
-                }
 
-                Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(10.dp))
 
-                Text(
-                    text = displayTitle,
-                    fontSize = 14.5.sp,
-                    lineHeight = 21.sp,
-                    color = c.inkPrimary,
-                )
+                    Text(
+                        text = displayTitle,
+                        fontSize = 14.5.sp,
+                        lineHeight = 21.sp,
+                        color = c.inkPrimary,
+                    )
 
-                Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(12.dp))
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(KumepoShapes.chip)
-                            .background(c.surface)
-                            .border(1.5.dp, honeyBorder.copy(alpha = 0.6f), KumepoShapes.chip)
-                            .clickable(role = Role.Button) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(KumepoShapes.chip)
+                                .background(c.surface)
+                                .border(1.5.dp, honeyBorder.copy(alpha = 0.6f), KumepoShapes.chip)
+                                .clickable(role = Role.Button) {
+                                    flipped = false
+                                    onDelete()
+                                },
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "划掉灵感", tint = c.danger, modifier = Modifier.size(18.dp))
+                        }
+                        KumepoButton(
+                            text = "派给 Agent",
+                            icon = Icons.Outlined.SmartToy,
+                            variant = ButtonVariant.Tonal,
+                            compact = true,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
                                 flipped = false
-                                onDelete()
+                                onDispatchIdea()
                             },
-                    ) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除灵感", tint = c.danger, modifier = Modifier.size(18.dp))
+                        )
+                        KumepoButton(
+                            text = "设为待办",
+                            icon = Icons.Filled.Check,
+                            variant = ButtonVariant.Primary,
+                            compact = true,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                flipped = false
+                                onConvertToTodo()
+                            },
+                        )
                     }
-                    KumepoButton(
-                        text = "派给 Agent",
-                        icon = Icons.Outlined.SmartToy,
-                        variant = ButtonVariant.Tonal,
-                        compact = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            flipped = false
-                            onDispatchIdea()
-                        },
-                    )
-                    KumepoButton(
-                        text = "转为待办",
-                        icon = Icons.Filled.Check,
-                        variant = ButtonVariant.Primary,
-                        compact = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            flipped = false
-                            onConvertToTodo()
-                        },
-                    )
                 }
             }
         }

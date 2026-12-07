@@ -413,6 +413,7 @@ fun KumepoUnitBanner(
     trailingContentDesc: String? = null,
     onTrailingClick: (() -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
+    bottomContent: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalKumepoColors.current
     val bannerBg = if (c.isDark) Color(0xFFA84C31) else Color(0xFFDD7554)
@@ -427,60 +428,82 @@ fun KumepoUnitBanner(
                 .clip(KumepoShapes.card)
                 .background(bannerLip),
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 4.dp)
                 .clip(KumepoShapes.card)
                 .background(bannerBg)
-                .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
+                .padding(
+                    start = 16.dp,
+                    end = 14.dp,
+                    top = 12.dp,
+                    bottom = if (bottomContent != null) 11.dp else 13.dp,
+                ),
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = eyebrow,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textOnBanner.copy(alpha = 0.85f),
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = title,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = textOnBanner,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = subtitle,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = textOnBanner.copy(alpha = 0.92f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = eyebrow,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textOnBanner.copy(alpha = 0.85f),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = title,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = textOnBanner,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = subtitle,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = textOnBanner.copy(alpha = 0.92f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (trailingContent != null) {
+                    Spacer(Modifier.width(8.dp))
+                    trailingContent()
+                } else if (trailingIcon != null && onTrailingClick != null) {
+                    Box(
+                        Modifier
+                            .padding(horizontal = 8.dp)
+                            .width(1.5.dp)
+                            .height(36.dp)
+                            .background(textOnBanner.copy(alpha = 0.25f)),
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(textOnBanner.copy(alpha = 0.16f))
+                            .clickable(role = Role.Button, onClick = onTrailingClick),
+                    ) {
+                        Icon(trailingIcon, contentDescription = trailingContentDesc, tint = textOnBanner, modifier = Modifier.size(24.dp))
+                    }
+                }
             }
-            if (trailingContent != null) {
-                Spacer(Modifier.width(10.dp))
-                trailingContent()
-            } else if (trailingIcon != null && onTrailingClick != null) {
+            if (bottomContent != null) {
+                Spacer(Modifier.height(9.dp))
                 Box(
                     Modifier
-                        .padding(horizontal = 8.dp)
-                        .width(1.5.dp)
-                        .height(36.dp)
-                        .background(textOnBanner.copy(alpha = 0.25f)),
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(textOnBanner.copy(alpha = 0.18f)),
                 )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(textOnBanner.copy(alpha = 0.16f))
-                        .clickable(role = Role.Button, onClick = onTrailingClick),
-                ) {
-                    Icon(trailingIcon, contentDescription = trailingContentDesc, tint = textOnBanner, modifier = Modifier.size(24.dp))
-                }
+                Spacer(Modifier.height(8.dp))
+                bottomContent()
             }
         }
     }
