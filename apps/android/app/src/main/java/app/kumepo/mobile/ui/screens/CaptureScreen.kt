@@ -11,7 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Mic
@@ -77,6 +80,7 @@ import app.kumepo.mobile.ui.KumepoStore
 import app.kumepo.mobile.ui.components.DateChips
 import app.kumepo.mobile.ui.theme.ButtonVariant
 import app.kumepo.mobile.ui.theme.KumepoButton
+import app.kumepo.mobile.ui.theme.KumepoChip
 import app.kumepo.mobile.ui.theme.KumepoShapes
 import app.kumepo.mobile.ui.theme.LocalKumepoColors
 import app.kumepo.mobile.ui.theme.SegmentedControl
@@ -100,6 +104,7 @@ fun CaptureScreen(
     appScope: CoroutineScope,
     initialText: String?,
     initialKind: String?,
+    defaultProjectId: String? = null,
     autoRecord: Boolean,
     autoPickImage: Boolean = false,
     onClose: () -> Unit,
@@ -114,6 +119,9 @@ fun CaptureScreen(
     var text by rememberSaveable { mutableStateOf(initialText ?: draftPrefs.getString("text", "") ?: "") }
     var kind by rememberSaveable { mutableStateOf(initialKind ?: draftPrefs.getString("kind", "todo") ?: "todo") }
     var dateIso by rememberSaveable { mutableStateOf<String?>(Dates.today().toString()) }
+    var chosenProjectId by rememberSaveable(defaultProjectId) {
+        mutableStateOf(defaultProjectId?.takeIf { it.isNotBlank() && it != "__unassigned__" } ?: store.projects.firstOrNull()?.id)
+    }
     var imagePath by rememberSaveable { mutableStateOf<String?>(null) }
     var imageInfo by rememberSaveable { mutableStateOf<String?>(null) }
     var audioPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -216,10 +224,11 @@ fun CaptureScreen(
         if (kind == "todo" && trimmed.isNotEmpty()) {
             val firstLine = trimmed.lineSequence().first().take(120)
             val rest = trimmed.removePrefix(firstLine).trim()
-            store.addTask(firstLine, date, description = rest)
-            message = if (date != null) "已添加到${Dates.relativeLabel(date)}" else "已添加到任务"
+            store.addTask(firstLine, date, description = rest, projectId = chosenProjectId)
+            val projName = store.projects.firstOrNull { it.id == chosenProjectId }?.name
+            message = if (projName != null) "已添加到「$projName」" else if (date != null) "已添加到${Dates.relativeLabel(date)}" else "已添加到待办"
         } else {
-            message = "已保存到收件箱"
+            message = "已保存灵感卡片"
         }
         if (kind != "todo" || audioPath != null || imagePath != null) {
             val item = LocalCaptureItem(
@@ -233,6 +242,7 @@ fun CaptureScreen(
                 audioFilePath = audioPath,
                 attachmentPath = imagePath,
                 asrStatus = if (audioPath != null) "saved" else null,
+                projectId = chosenProjectId,
             )
             store.saveItem(item)
             val wav = audioPath
@@ -288,6 +298,27 @@ fun CaptureScreen(
             if (kind == "todo") {
                 Spacer(Modifier.height(12.dp))
                 DateChips(selected = Dates.parse(dateIso), onSelect = { dateIso = it?.toString() })
+            }
+            if (store.projects.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    store.projects.forEach { proj ->
+                        KumepoChip(
+                            label = proj.name,
+                            icon = Icons.Outlined.Folder,
+                            selected = chosenProjectId == proj.id,
+                            onClick = { chosenProjectId = proj.id },
+                        )
+                    }
+                    KumepoChip(
+                        label = "不归类",
+                        selected = chosenProjectId == null,
+                        onClick = { chosenProjectId = null },
+                    )
+                }
             }
         }
 

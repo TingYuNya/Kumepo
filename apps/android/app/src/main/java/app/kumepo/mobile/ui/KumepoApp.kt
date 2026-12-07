@@ -66,12 +66,14 @@ import androidx.navigation.compose.rememberNavController
 import app.kumepo.mobile.data.AppSettings
 import app.kumepo.mobile.data.LocalCaptureItem
 import app.kumepo.mobile.data.LocalTask
+import app.kumepo.mobile.data.RelayClient
 import app.kumepo.mobile.data.SyncScheduler
 import app.kumepo.mobile.system.ParsedKumepoIntent
 import app.kumepo.mobile.ui.components.DockDestination
 import app.kumepo.mobile.ui.components.KumepoFloatingDockOverlay
 import app.kumepo.mobile.ui.components.KumepoNavIcon
 import app.kumepo.mobile.ui.components.KumepoNavIconKind
+import app.kumepo.mobile.ui.components.PlanOnboardingOverlay
 import app.kumepo.mobile.ui.components.TaskDetailPane
 import app.kumepo.mobile.ui.components.TaskEditorSheet
 import app.kumepo.mobile.ui.screens.AgentScreen
@@ -80,6 +82,7 @@ import app.kumepo.mobile.ui.screens.AppSettingsScreen
 import app.kumepo.mobile.ui.screens.CaptureScreen
 import app.kumepo.mobile.ui.screens.MeScreen
 import app.kumepo.mobile.ui.screens.PlanScreen
+import app.kumepo.mobile.ui.screens.UnifiedProject
 import app.kumepo.mobile.ui.theme.KumepoTheme
 import app.kumepo.mobile.ui.theme.LocalKumepoColors
 import kotlinx.coroutines.delay
@@ -139,6 +142,8 @@ fun KumepoAndroidApp(
         var captureRecord by remember { mutableStateOf(false) }
         var capturePickImage by remember { mutableStateOf(false) }
         var arcMenuOpen by remember { mutableStateOf(false) }
+        var aiReviewBusy by remember { mutableStateOf(false) }
+        val relay = remember(settings) { RelayClient(settings) }
         val expanded = widthSizeClass != WindowWidthSizeClass.Compact
 
         fun message(text: String) {
@@ -172,25 +177,108 @@ fun KumepoAndroidApp(
             }
         }
 
-        fun convertCaptureItem(item: LocalCaptureItem) {
+        fun convertCaptureItem(item: LocalCaptureItem, targetProjectId: String? = null) {
             val body = (item.editedTranscript ?: item.machineTranscript ?: item.originalText).trim()
             val fallback = when (item.sourceType) {
-                "voice" -> "处理语音记录"
-                "image" -> "处理截图记录"
-                else -> "处理记录"
+                "voice" -> "处理语音灵感"
+                "image" -> "处理截图灵感"
+                else -> "处理灵感"
             }
             val title = body.lineSequence().firstOrNull()?.take(120)?.ifBlank { null } ?: fallback
-            store.addTask(title, Dates.today(), description = body.removePrefix(title).trim())
+            val projectId = targetProjectId ?: item.projectId ?: settings.selectedPlanProjectId.takeIf { it.isNotBlank() && it != "__unassigned__" }
+            store.addTask(title, Dates.today(), description = body.removePrefix(title).trim(), projectId = projectId)
             store.deleteItem(item)
-            message("已转为今天的待办")
+            message("灵感已转为实心待办")
+        }
+
+        fun dispatchCaptureItem(item: LocalCaptureItem, targetProjectId: String? = null) {
+            if (!settings.isConnected) {
+                message("请先在「我的」中连接实例并配对电脑")
+                nav.navigateTab("me")
+                return
+            }
+            val body = (item.editedTranscript ?: item.machineTranscript ?: item.originalText).trim()
+            dispatchProjectId = targetProjectId ?: settings.lastProjectId.takeIf { it.isNotBlank() }
+            dispatchPrompt = body.ifBlank { "调研并落地这条灵感记录" }
+            nav.navigateTab("agent")
         }
 
         fun deleteCaptureItem(item: LocalCaptureItem) {
             store.deleteItem(item)
             appScope.launch {
                 snackbar.currentSnackbarData?.dismiss()
-                val r = snackbar.showSnackbar("已删除灵感", actionLabel = "撤销")
+                val r = snackbar.showSnackbar("已删除灵感卡片", actionLabel = "撤销")
                 if (r == SnackbarResult.ActionPerformed) store.saveItem(item)
+            }
+        }
+
+        fun aiReviewProject(
+            proj: UnifiedProject,
+            projTasks: List<LocalTask>,
+            projItems: List<LocalCaptureItem>,
+        ) {
+            val wsId = settings.workspaceId
+            if (!settings.isConnected || wsId.isNullOrBlank()) {
+                message("连接自托管实例并配置 AI 模型后，可自动巡检项目并整理灵感")
+                return
+            }
+            val provider = agent.providers.firstOrNull { it.credentialLocation == "cloud_gateway" }
+                ?: agent.providers.firstOrNull()
+            if (provider == null) {
+                message("当前工作区尚未配置 Cloud AI Provider，请先在 Web 端配置模型")
+                return
+            }
+            if (aiReviewBusy) return
+            aiReviewBusy = true
+            appScope.launch {
+                try {
+                    val res = relay.reviewProject(
+                        ws = wsId,
+                        providerId = provider.id,
+                        projectName = proj.name,
+                        projectDescription = proj.description,
+                        deadlineDate = proj.deadlineDate,
+                        tasks = projTasks,
+                        inspirations = projItems,
+                    )
+                    val existingTitles = projTasks.map { it.title.trim().lowercase() }.toSet()
+                    var addedCount = 0
+                    res.suggestedTasks.forEach { sug ->
+                        if (sug.title.trim().lowercase() !in existingTitles) {
+                            store.addTask(
+                                title = sug.title,
+                                date = null,
+                                priority = sug.priority,
+                                description = sug.rationale,
+                                projectId = proj.id,
+                                status = "ai_suggested",
+                            )
+                            addedCount++
+                        }
+                    }
+                    val prunedItems = projItems.filter { it.id in res.obsoleteItemIds }
+                    prunedItems.forEach { store.deleteItem(it) }
+
+                    when {
+                        prunedItems.isNotEmpty() -> {
+                            snackbar.currentSnackbarData?.dismiss()
+                            val label = buildString {
+                                append("AI 已自动清理 ${prunedItems.size} 条已落地灵感")
+                                if (addedCount > 0) append("，新增 $addedCount 条建议卡")
+                            }
+                            val r = snackbar.showSnackbar(label, actionLabel = "撤销", duration = SnackbarDuration.Long)
+                            if (r == SnackbarResult.ActionPerformed) {
+                                prunedItems.forEach { store.saveItem(it) }
+                            }
+                        }
+                        addedCount > 0 -> message("AI 巡检完成：新增 $addedCount 条虚线建议卡")
+                        else -> message("AI 巡检完成：当前项目清单已很清晰")
+                    }
+                } catch (e: Exception) {
+                    message("AI 巡检失败：${e.message ?: "请检查模型配置"}")
+                } finally {
+                    aiReviewBusy = false
+                }
             }
         }
 
@@ -277,13 +365,22 @@ fun KumepoAndroidApp(
                             store = store,
                             settings = settings,
                             agent = agent,
+                            aiReviewBusy = aiReviewBusy,
                             onOpenTask = ::openTask,
                             onToggle = ::toggle,
+                            onAcceptSuggestion = { t ->
+                                store.acceptAiSuggestion(t)
+                                message("已采纳为实心待办")
+                            },
+                            onDismissSuggestion = { t ->
+                                delete(t)
+                            },
                             onDispatchTask = ::dispatch,
                             onConvertItem = ::convertCaptureItem,
+                            onDispatchItem = ::dispatchCaptureItem,
                             onDeleteItem = ::deleteCaptureItem,
-                            onOpenAgent = { nav.navigateTab("agent") },
-                            onOpenCapture = { kind, autoRec -> openCapture(kind = kind, record = autoRec) },
+                            onAiReviewProject = ::aiReviewProject,
+                            onMessage = ::message,
                         )
                     }
                 }
@@ -327,6 +424,10 @@ fun KumepoAndroidApp(
                         settings = settings,
                         store = store,
                         onBack = { nav.popBackStack() },
+                        onReopenOnboarding = {
+                            settings.updatePlanOnboardingDone(false)
+                            nav.popBackStack()
+                        },
                         onMessage = ::message,
                     )
                 }
@@ -342,6 +443,7 @@ fun KumepoAndroidApp(
                         appScope = appScope,
                         initialText = captureText,
                         initialKind = captureKind,
+                        defaultProjectId = settings.selectedPlanProjectId.takeIf { it.isNotBlank() && it != "__unassigned__" },
                         autoRecord = captureRecord,
                         autoPickImage = capturePickImage,
                         onClose = { nav.popBackStack() },
@@ -349,6 +451,17 @@ fun KumepoAndroidApp(
                     )
                 }
             }
+        }
+
+        if (!settings.planOnboardingDone) {
+            PlanOnboardingOverlay(
+                initialMode = settings.planViewMode,
+                onConfirm = { mode ->
+                    settings.updatePlanViewMode(mode)
+                    settings.updatePlanOnboardingDone(true)
+                },
+            )
+            return@KumepoTheme
         }
 
         if (expanded) {

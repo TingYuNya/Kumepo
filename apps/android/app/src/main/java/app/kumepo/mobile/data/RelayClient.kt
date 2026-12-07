@@ -64,6 +64,12 @@ class RelayClient(private val settings: AppSettings) {
         val expiresAt: String,
     )
     data class RunEvent(val type: String, val text: String)
+    data class SuggestedTask(val title: String, val rationale: String, val priority: String)
+    data class ProjectReviewResult(
+        val suggestedTasks: List<SuggestedTask>,
+        val obsoleteItemIds: List<String>,
+        val isMock: Boolean,
+    )
 
     class ApiException(val code: Int, message: String) : Exception(message)
 
@@ -294,6 +300,62 @@ class RelayClient(private val settings: AppSettings) {
             }
         }
         return out
+    }
+
+    suspend fun reviewProject(
+        ws: String,
+        providerId: String,
+        projectName: String,
+        projectDescription: String,
+        deadlineDate: String?,
+        tasks: List<LocalTask>,
+        inspirations: List<LocalCaptureItem>,
+    ): ProjectReviewResult {
+        val tasksArr = JSONArray().apply {
+            tasks.take(60).forEach { t ->
+                put(
+                    JSONObject()
+                        .put("id", t.id)
+                        .put("title", t.title)
+                        .put("status", t.status)
+                        .put("priority", t.priority),
+                )
+            }
+        }
+        val inspArr = JSONArray().apply {
+            inspirations.take(40).forEach { item ->
+                val text = (item.editedTranscript ?: item.machineTranscript ?: item.originalText).trim()
+                if (text.isNotEmpty()) {
+                    put(JSONObject().put("id", item.id).put("text", text.take(1000)))
+                }
+            }
+        }
+        val body = JSONObject()
+            .put("provider_id", providerId)
+            .put("project_name", projectName)
+            .put("project_description", projectDescription)
+            .put("deadline_date", deadlineDate)
+            .put("tasks", tasksArr)
+            .put("inspirations", inspArr)
+        val o = JSONObject(call("POST", "/workspaces/$ws/ai/project-review", body))
+        val sugArr = o.optJSONArray("suggested_tasks") ?: JSONArray()
+        val obsArr = o.optJSONArray("obsolete_item_ids") ?: JSONArray()
+        return ProjectReviewResult(
+            suggestedTasks = (0 until sugArr.length()).mapNotNull { i ->
+                val s = sugArr.optJSONObject(i) ?: return@mapNotNull null
+                val title = s.optString("title").trim()
+                if (title.isEmpty()) return@mapNotNull null
+                SuggestedTask(
+                    title = title,
+                    rationale = s.optString("rationale").trim(),
+                    priority = s.optString("priority", "medium"),
+                )
+            },
+            obsoleteItemIds = (0 until obsArr.length()).mapNotNull { i ->
+                obsArr.optString(i).takeIf { it.isNotBlank() }
+            },
+            isMock = o.optBoolean("is_mock", false),
+        )
     }
 }
 

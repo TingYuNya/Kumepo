@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateListOf
 import app.kumepo.mobile.data.AppSettings
 import app.kumepo.mobile.data.KumepoLocalDb
 import app.kumepo.mobile.data.LocalCaptureItem
+import app.kumepo.mobile.data.LocalProject
 import app.kumepo.mobile.data.LocalTask
 import app.kumepo.mobile.data.SyncScheduler
 import java.time.DayOfWeek
@@ -23,6 +24,7 @@ class KumepoStore(private val context: Context, private val settings: AppSetting
     var db: KumepoLocalDb = KumepoLocalDb(context, settings.dbNamespace)
         private set
 
+    val projects = mutableStateListOf<LocalProject>()
     val tasks = mutableStateListOf<LocalTask>()
     val items = mutableStateListOf<LocalCaptureItem>()
 
@@ -30,10 +32,45 @@ class KumepoStore(private val context: Context, private val settings: AppSetting
 
     fun reload() {
         db = KumepoLocalDb(context, settings.dbNamespace)
+        projects.clear()
+        projects.addAll(db.listProjects())
         tasks.clear()
         tasks.addAll(db.listActiveTasks().map(::normalizeLegacyDate))
         items.clear()
         items.addAll(db.listItems())
+        ensureDefaultLocalProject()
+    }
+
+    /**
+     * Ensures Project-first mode always has at least one local project when starting locally
+     * or upgrading from v2 -> v3, and gently binds orphan sample tasks to it without touching real data.
+     */
+    private fun ensureDefaultLocalProject() {
+        if (projects.isNotEmpty()) return
+        val hasSampleOnly = tasks.isNotEmpty() && tasks.all { it.title.startsWith("示例") }
+        val defaultProj = LocalProject(
+            id = "prj_local_main",
+            workspaceId = settings.workspaceId ?: "local_ws",
+            name = if (hasSampleOnly || tasks.isEmpty()) "示例 · Kumepo 迭代" else "默认项目",
+            description = if (hasSampleOnly || tasks.isEmpty()) "本地示例项目，可随时修改名称或 DDL" else "",
+            deadlineDate = Dates.today().plusDays(5).toString(),
+            sortOrder = 0,
+        )
+        db.upsertProject(defaultProj)
+        projects.add(defaultProj)
+        // Bind orphan tasks/items cleanly on first v2 -> v3 upgrade so Project-first mode is never stranded empty
+        tasks.toList().filter { it.projectId.isNullOrBlank() }.forEach { t ->
+            val bound = t.copy(projectId = defaultProj.id)
+            db.upsertTaskAndEnqueueOutbox(bound, "update")
+            val idx = tasks.indexOfFirst { it.id == bound.id }
+            if (idx >= 0) tasks[idx] = bound
+        }
+        items.toList().filter { it.projectId.isNullOrBlank() }.forEach { item ->
+            val bound = item.copy(projectId = defaultProj.id)
+            db.saveCaptureItem(bound)
+            val idx = items.indexOfFirst { it.id == bound.id }
+            if (idx >= 0) items[idx] = bound
+        }
     }
 
     private fun normalizeLegacyDate(t: LocalTask): LocalTask {
@@ -45,10 +82,66 @@ class KumepoStore(private val context: Context, private val settings: AppSetting
         if (settings.isConnected) SyncScheduler.requestSync(context)
     }
 
-    fun addTask(title: String, date: LocalDate? = Dates.today(), priority: String = "none", description: String = ""): LocalTask {
+    fun addProject(name: String, deadlineDate: LocalDate? = null, description: String = ""): LocalProject {
+        val p = LocalProject(
+            workspaceId = settings.workspaceId ?: "local_ws",
+            name = name.trim(),
+            description = description.trim(),
+            deadlineDate = deadlineDate?.toString(),
+            sortOrder = projects.size,
+        )
+        db.upsertProject(p)
+        projects.add(p)
+        return p
+    }
+
+    fun updateProject(updated: LocalProject) {
+        val next = updated.copy(updatedAt = Instant.now().toString())
+        db.upsertProject(next)
+        val idx = projects.indexOfFirst { it.id == next.id }
+        if (idx >= 0) projects[idx] = next else projects.add(next)
+    }
+
+    /** Sets or clears DDL on any local or synced remote project (persisted locally by projectId). */
+    fun setProjectDeadline(projectId: String, fallbackName: String, deadlineDate: LocalDate?) {
+        val existing = projects.firstOrNull { it.id == projectId }
+        val next = (existing ?: LocalProject(
+            id = projectId,
+            workspaceId = settings.workspaceId ?: "local_ws",
+            name = fallbackName,
+            sortOrder = projects.size,
+        )).copy(
+            deadlineDate = deadlineDate?.toString(),
+            updatedAt = Instant.now().toString(),
+        )
+        updateProject(next)
+    }
+
+    fun deleteProject(project: LocalProject) {
+        db.deleteProject(project.id)
+        projects.removeAll { it.id == project.id }
+        // Keep tasks safe as unassigned instead of destroying user tasks
+        tasks.toList().filter { it.projectId == project.id }.forEach { t ->
+            updateTask(t.copy(projectId = null))
+        }
+        items.toList().filter { it.projectId == project.id }.forEach { item ->
+            saveItem(item.copy(projectId = null))
+        }
+    }
+
+    fun addTask(
+        title: String,
+        date: LocalDate? = Dates.today(),
+        priority: String = "none",
+        description: String = "",
+        projectId: String? = null,
+        status: String = "open",
+    ): LocalTask {
         val t = LocalTask(
+            projectId = projectId?.takeIf { it.isNotBlank() },
             title = title.trim(),
             description = description,
+            status = status,
             priority = priority,
             allDayDate = date?.toString(),
             timezone = ZoneId.systemDefault().id,
@@ -70,6 +163,11 @@ class KumepoStore(private val context: Context, private val settings: AppSetting
 
     fun toggleDone(task: LocalTask) {
         updateTask(task.copy(status = if (task.status == "done") "open" else "done"))
+    }
+
+    /** Promotes a dashed AI-suggested card (`ai_suggested`) into a confirmed solid Todo (`open`). */
+    fun acceptAiSuggestion(task: LocalTask) {
+        updateTask(task.copy(status = "open"))
     }
 
     /** Soft delete (synced as deleted_at). Returns the removed task for undo. */
@@ -94,6 +192,41 @@ class KumepoStore(private val context: Context, private val settings: AppSetting
     fun deleteItem(item: LocalCaptureItem) {
         db.deleteItem(item.id)
         items.removeAll { it.id == item.id }
+    }
+
+    fun seedSampleProjectsAndCards(): Int {
+        val today = Dates.today()
+        val p1 = projects.firstOrNull { it.id == "prj_local_main" }
+            ?: LocalProject(
+                id = "prj_local_main",
+                workspaceId = settings.workspaceId ?: "local_ws",
+                name = "示例 · Kumepo 迭代",
+                description = "移动端卡片体验与 Agent 协同优化",
+                deadlineDate = today.plusDays(5).toString(),
+                sortOrder = 0,
+            ).also { updateProject(it) }
+        val p2 = projects.firstOrNull { it.id == "prj_sample_release" }
+            ?: LocalProject(
+                id = "prj_sample_release",
+                workspaceId = settings.workspaceId ?: "local_ws",
+                name = "示例 · 周五发布",
+                description = "版本发布前验收清单",
+                deadlineDate = today.plusDays(2).toString(),
+                sortOrder = 1,
+            ).also { updateProject(it) }
+
+        addTask("示例 · 整理本周会议纪要并发给团队", today, priority = "high", description = "1. 汇总关键结论与负责人\n2. 同步给设计开发并确认下周节奏", projectId = p1.id)
+        addTask("示例 · 给折叠屏展开态补充双栏布局截图", today, priority = "medium", description = "检查键盘弹出时底部按钮是否被遮挡", projectId = p1.id)
+        addTask("示例 · 核对发布说明与隐私权限清单", today.plusDays(1), priority = "high", description = "确认无多余权限声明并更新版本号", projectId = p2.id)
+        saveItem(
+            LocalCaptureItem(
+                sourceType = "text",
+                intentKind = "idea",
+                originalText = "示例灵感 · 给项目卡片增加自定义颜色标签，方便区分工作与副业",
+                projectId = p1.id,
+            ),
+        )
+        return 4
     }
 
     fun pendingSyncCount(): Int = db.pendingOutboxCount()
@@ -124,6 +257,8 @@ object Dates {
 
     fun headerLabel(d: LocalDate = today()): String =
         "${d.monthValue}月${d.dayOfMonth}日 · ${weekdayLabel(d)}"
+
+    fun daysUntil(d: LocalDate): Long = ChronoUnit.DAYS.between(today(), d)
 
     fun relativeLabel(d: LocalDate): String {
         val diff = ChronoUnit.DAYS.between(today(), d)

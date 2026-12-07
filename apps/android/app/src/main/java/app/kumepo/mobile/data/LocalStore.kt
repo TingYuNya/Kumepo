@@ -52,6 +52,18 @@ data class LocalTask(
 )
 
 @Serializable
+data class LocalProject(
+    val id: String = "prj_${UUID.randomUUID().toString().replace("-", "")}",
+    val workspaceId: String = "local_ws",
+    val name: String,
+    val description: String = "",
+    val deadlineDate: String? = null,
+    val sortOrder: Int = 0,
+    val updatedAt: String = Instant.now().toString(),
+    val deletedAt: String? = null,
+)
+
+@Serializable
 data class LocalCaptureItem(
     val id: String = "itm_${UUID.randomUUID().toString().replace("-", "")}",
     val sourceType: String = "text",
@@ -63,6 +75,7 @@ data class LocalCaptureItem(
     val audioFilePath: String? = null,
     val createdAt: String = Instant.now().toString(),
     val attachmentPath: String? = null,
+    val projectId: String? = null,
 )
 
 @Serializable
@@ -77,7 +90,7 @@ data class OutboxMutation(
 )
 
 class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
-    SQLiteOpenHelper(context, "kumepo_${instanceNamespace.replace(Regex("[^a-zA-Z0-9_]"), "_")}.db", null, 2) {
+    SQLiteOpenHelper(context, "kumepo_${instanceNamespace.replace(Regex("[^a-zA-Z0-9_]"), "_")}.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -113,7 +126,22 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
                 asr_status TEXT,
                 audio_file_path TEXT,
                 created_at TEXT NOT NULL,
-                attachment_path TEXT
+                attachment_path TEXT,
+                project_id TEXT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS local_projects (
+                id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                deadline_date TEXT,
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                deleted_at TEXT
             )
             """.trimIndent(),
         )
@@ -144,6 +172,69 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
         if (oldVersion < 2) {
             runCatching { db.execSQL("ALTER TABLE items ADD COLUMN attachment_path TEXT") }
         }
+        if (oldVersion < 3) {
+            runCatching { db.execSQL("ALTER TABLE items ADD COLUMN project_id TEXT") }
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS local_projects (
+                    id TEXT PRIMARY KEY,
+                    workspace_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    deadline_date TEXT,
+                    sort_order INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL,
+                    deleted_at TEXT
+                )
+                """.trimIndent(),
+            )
+        }
+    }
+
+    fun listProjects(): List<LocalProject> {
+        val out = mutableListOf<LocalProject>()
+        readableDatabase.rawQuery(
+            "SELECT id, workspace_id, name, description, deadline_date, sort_order, updated_at, deleted_at FROM local_projects WHERE deleted_at IS NULL ORDER BY sort_order ASC, updated_at DESC",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(
+                    LocalProject(
+                        id = c.getString(0),
+                        workspaceId = c.getString(1),
+                        name = c.getString(2),
+                        description = c.getString(3),
+                        deadlineDate = c.getString(4),
+                        sortOrder = c.getInt(5),
+                        updatedAt = c.getString(6),
+                        deletedAt = c.getString(7),
+                    ),
+                )
+            }
+        }
+        return out
+    }
+
+    fun upsertProject(project: LocalProject) {
+        val cv = ContentValues().apply {
+            put("id", project.id)
+            put("workspace_id", project.workspaceId)
+            put("name", project.name)
+            put("description", project.description)
+            put("deadline_date", project.deadlineDate)
+            put("sort_order", project.sortOrder)
+            put("updated_at", project.updatedAt)
+            put("deleted_at", project.deletedAt)
+        }
+        writableDatabase.insertWithOnConflict("local_projects", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun deleteProject(id: String) {
+        val cv = ContentValues().apply {
+            put("deleted_at", Instant.now().toString())
+            put("updated_at", Instant.now().toString())
+        }
+        writableDatabase.update("local_projects", cv, "id = ?", arrayOf(id))
     }
 
     fun listActiveTasks(): List<LocalTask> {
@@ -207,6 +298,7 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
                 baseVersion = if (operation == "create") 0 else task.version,
                 changedFieldsJson = Json.encodeToString(
                     mapOf<String, String?>(
+                        "project_id" to task.projectId,
                         "title" to task.title,
                         "description" to task.description,
                         "status" to task.status,
@@ -245,6 +337,7 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
             put("audio_file_path", item.audioFilePath)
             put("created_at", item.createdAt)
             put("attachment_path", item.attachmentPath)
+            put("project_id", item.projectId)
         }
         writableDatabase.insertWithOnConflict("items", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -261,7 +354,7 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
     fun listItems(): List<LocalCaptureItem> {
         val out = mutableListOf<LocalCaptureItem>()
         readableDatabase.rawQuery(
-            "SELECT id, source_type, intent_kind, original_text, machine_transcript, edited_transcript, asr_status, audio_file_path, created_at, attachment_path FROM items ORDER BY created_at DESC",
+            "SELECT id, source_type, intent_kind, original_text, machine_transcript, edited_transcript, asr_status, audio_file_path, created_at, attachment_path, project_id FROM items ORDER BY created_at DESC",
             null,
         ).use { c ->
             while (c.moveToNext()) {
@@ -277,6 +370,7 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
                         audioFilePath = c.getString(7),
                         createdAt = c.getString(8),
                         attachmentPath = c.getString(9),
+                        projectId = c.getString(10),
                     ),
                 )
             }

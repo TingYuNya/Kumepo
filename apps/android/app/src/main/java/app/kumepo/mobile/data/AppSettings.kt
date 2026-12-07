@@ -30,6 +30,14 @@ class AppSettings(context: Context) {
         private set
     var hideCompleted by mutableStateOf(prefs.getBoolean(K_HIDE_DONE, false))
         private set
+    var planViewMode by mutableStateOf(prefs.getString(K_PLAN_MODE, "project") ?: "project")
+        private set
+    var planOnboardingDone by mutableStateOf(prefs.getBoolean(K_ONBOARDING_DONE, false))
+        private set
+    var selectedPlanProjectId by mutableStateOf(prefs.getString(K_SELECTED_PLAN_PROJECT, "") ?: "")
+        private set
+    var aiAutoReviewOnOpen by mutableStateOf(prefs.getBoolean(K_AI_AUTO_REVIEW, true))
+        private set
 
     var backendUrl by mutableStateOf(prefs.getString(K_BACKEND, null))
         private set
@@ -58,6 +66,10 @@ class AppSettings(context: Context) {
     fun updateCompact(v: Boolean) { compactList = v; prefs.edit().putBoolean(K_COMPACT, v).apply() }
     fun updateReduceMotion(v: Boolean) { reduceMotion = v; prefs.edit().putBoolean(K_REDUCE_MOTION, v).apply() }
     fun updateHideCompleted(v: Boolean) { hideCompleted = v; prefs.edit().putBoolean(K_HIDE_DONE, v).apply() }
+    fun updatePlanViewMode(mode: String) { planViewMode = mode; prefs.edit().putString(K_PLAN_MODE, mode).apply() }
+    fun updatePlanOnboardingDone(done: Boolean) { planOnboardingDone = done; prefs.edit().putBoolean(K_ONBOARDING_DONE, done).apply() }
+    fun updateSelectedPlanProject(id: String) { selectedPlanProjectId = id; prefs.edit().putString(K_SELECTED_PLAN_PROJECT, id).apply() }
+    fun updateAiAutoReviewOnOpen(v: Boolean) { aiAutoReviewOnOpen = v; prefs.edit().putBoolean(K_AI_AUTO_REVIEW, v).apply() }
     fun updateLastProject(id: String) { lastProjectId = id; prefs.edit().putString(K_LAST_PROJECT, id).apply() }
     fun updateLastAdapter(id: String) { lastAdapterId = id; prefs.edit().putString(K_LAST_ADAPTER, id).apply() }
     fun updateLastModel(id: String) { lastModelId = id; prefs.edit().putString(K_LAST_MODEL, id).apply() }
@@ -102,6 +114,10 @@ class AppSettings(context: Context) {
         private const val K_COMPACT = "compact_list"
         private const val K_REDUCE_MOTION = "reduce_motion"
         private const val K_HIDE_DONE = "hide_completed"
+        private const val K_PLAN_MODE = "plan_view_mode"
+        private const val K_ONBOARDING_DONE = "plan_onboarding_done"
+        private const val K_SELECTED_PLAN_PROJECT = "selected_plan_project_id"
+        private const val K_AI_AUTO_REVIEW = "ai_auto_review_on_open"
         const val K_BACKEND = "backend_url"
         const val K_WORKSPACE = "workspace_id"
         private const val K_WORKSPACE_NAME = "workspace_name"

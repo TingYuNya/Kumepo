@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -270,6 +271,7 @@ fun AppSettingsScreen(
     settings: AppSettings,
     store: KumepoStore,
     onBack: () -> Unit,
+    onReopenOnboarding: () -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val c = LocalKumepoColors.current
@@ -300,7 +302,34 @@ fun AppSettingsScreen(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 32.dp),
         ) {
-            SectionHeader("外观")
+            SectionHeader("计划视图")
+            ListGroup {
+                Column(Modifier.padding(16.dp)) {
+                    FieldLabel("主视图模式")
+                    SegmentedControl(
+                        options = listOf("project" to "按项目推进", "time" to "按时间推进"),
+                        selected = if (settings.planViewMode == "time") "time" else "project",
+                        onSelect = settings::updatePlanViewMode,
+                    )
+                }
+                GroupDivider()
+                ListRow(
+                    "AI 自动巡检项目与灵感",
+                    subtitle = "连接 AI 模型后自动巡检当前项目：生成虚线待办建议，并清理已落地灵感（可撤销）",
+                ) {
+                    Switch(checked = settings.aiAutoReviewOnOpen, onCheckedChange = settings::updateAiAutoReviewOnOpen)
+                }
+                GroupDivider()
+                ListRow(
+                    "重新查看模式选择引导",
+                    subtitle = "再次打开首次进入时的项目 / 时间视图引导页",
+                    onClick = onReopenOnboarding,
+                ) {
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null)
+                }
+            }
+
+            SectionHeader("外观", modifier = Modifier.padding(top = 16.dp))
             ListGroup {
                 Column(Modifier.padding(16.dp)) {
                     FieldLabel("主题")
@@ -347,14 +376,10 @@ fun AppSettingsScreen(
 
             SectionHeader("体验", modifier = Modifier.padding(top = 16.dp))
             ListGroup {
-                ListRow("载入示例任务", subtitle = "添加 4 条标注为「示例」的任务，方便试用各项交互") {
+                ListRow("载入示例项目与卡片", subtitle = "添加带 DDL 的示例项目、高优/常规待办及蜂蜜黄灵感卡片") {
                     KumepoButton("载入", variant = ButtonVariant.Secondary, compact = true, onClick = {
-                        val today = Dates.today()
-                        store.addTask("示例 · 整理本周会议纪要并发给团队", today, priority = "high")
-                        store.addTask("示例 · 给折叠屏展开态补充双栏布局截图", today, priority = "medium", description = "检查键盘弹出时底部按钮是否被遮挡")
-                        store.addTask("示例 · 预约下周体检", today.plusDays(2))
-                        store.addTask("示例 · 读完《设计心理学》第三章", null, priority = "low")
-                        onMessage("已添加 4 条示例任务")
+                        val n = store.seedSampleProjectsAndCards()
+                        onMessage("已载入示例项目与 $n 张卡片")
                     })
                 }
             }
