@@ -40,6 +40,7 @@ data class LocalTask(
     val title: String,
     val description: String = "",
     val status: String = "open",
+    val category: String = "todo",
     val priority: String = "none",
     val allDayDate: String? = null,
     val dueAt: String? = null,
@@ -48,6 +49,7 @@ data class LocalTask(
     val sortKey: String = "V",
     val version: Int = 1,
     val updatedAt: String = Instant.now().toString(),
+    val completedAt: String? = null,
     val deletedAt: String? = null,
 )
 
@@ -90,7 +92,7 @@ data class OutboxMutation(
 )
 
 class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
-    SQLiteOpenHelper(context, "kumepo_${instanceNamespace.replace(Regex("[^a-zA-Z0-9_]"), "_")}.db", null, 3) {
+    SQLiteOpenHelper(context, "kumepo_${instanceNamespace.replace(Regex("[^a-zA-Z0-9_]"), "_")}.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -102,6 +104,7 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
                 title TEXT NOT NULL,
                 description TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'open',
+                category TEXT NOT NULL DEFAULT 'todo',
                 priority TEXT NOT NULL DEFAULT 'none',
                 all_day_date TEXT,
                 due_at TEXT,
@@ -110,6 +113,7 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
                 sort_key TEXT NOT NULL DEFAULT 'V',
                 version INTEGER NOT NULL DEFAULT 1,
                 updated_at TEXT NOT NULL,
+                completed_at TEXT,
                 deleted_at TEXT
             )
             """.trimIndent(),
@@ -189,6 +193,10 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
                 """.trimIndent(),
             )
         }
+        if (oldVersion < 4) {
+            runCatching { db.execSQL("ALTER TABLE tasks ADD COLUMN category TEXT NOT NULL DEFAULT 'todo'") }
+            runCatching { db.execSQL("ALTER TABLE tasks ADD COLUMN completed_at TEXT") }
+        }
     }
 
     fun listProjects(): List<LocalProject> {
@@ -240,7 +248,7 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
     fun listActiveTasks(): List<LocalTask> {
         val out = mutableListOf<LocalTask>()
         readableDatabase.rawQuery(
-            "SELECT id, workspace_id, project_id, title, description, status, priority, all_day_date, due_at, timezone, recurrence_rule, sort_key, version, updated_at, deleted_at FROM tasks WHERE deleted_at IS NULL ORDER BY updated_at DESC",
+            "SELECT id, workspace_id, project_id, title, description, status, category, priority, all_day_date, due_at, timezone, recurrence_rule, sort_key, version, updated_at, completed_at, deleted_at FROM tasks WHERE deleted_at IS NULL ORDER BY updated_at DESC",
             null,
         ).use { c ->
             while (c.moveToNext()) {
@@ -252,15 +260,17 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
                         title = c.getString(3),
                         description = c.getString(4),
                         status = c.getString(5),
-                        priority = c.getString(6),
-                        allDayDate = c.getString(7),
-                        dueAt = c.getString(8),
-                        timezone = c.getString(9),
-                        recurrenceRule = c.getString(10),
-                        sortKey = c.getString(11),
-                        version = c.getInt(12),
-                        updatedAt = c.getString(13),
-                        deletedAt = c.getString(14),
+                        category = c.getString(6)?.takeIf { it.isNotBlank() } ?: "todo",
+                        priority = c.getString(7),
+                        allDayDate = c.getString(8),
+                        dueAt = c.getString(9),
+                        timezone = c.getString(10),
+                        recurrenceRule = c.getString(11),
+                        sortKey = c.getString(12),
+                        version = c.getInt(13),
+                        updatedAt = c.getString(14),
+                        completedAt = c.getString(15),
+                        deletedAt = c.getString(16),
                     ),
                 )
             }
@@ -279,6 +289,7 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
                 put("title", task.title)
                 put("description", task.description)
                 put("status", task.status)
+                put("category", task.category)
                 put("priority", task.priority)
                 put("all_day_date", task.allDayDate)
                 put("due_at", task.dueAt)
@@ -287,6 +298,7 @@ class KumepoLocalDb(context: Context, instanceNamespace: String = "default") :
                 put("sort_key", task.sortKey)
                 put("version", task.version)
                 put("updated_at", task.updatedAt)
+                put("completed_at", task.completedAt)
                 put("deleted_at", task.deletedAt)
             }
             db.insertWithOnConflict("tasks", null, cv, SQLiteDatabase.CONFLICT_REPLACE)

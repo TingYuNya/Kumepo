@@ -1,11 +1,17 @@
 package app.kumepo.mobile.asr
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import app.kumepo.mobile.data.AiTaskWorkload
 import app.kumepo.mobile.data.AppSettings
 import app.kumepo.mobile.data.DeviceAiClient
 import kotlinx.coroutines.CancellationException
@@ -319,15 +325,25 @@ object WhisperNativeBridge {
 }
 
 class LocalWhisperTranscriber(
-    private val selectedModelId: String = "ggml-tiny-q5_1",
+    private val selectedModelId: String? = null,
 ) : SpeechTranscriber {
     override val mode = AsrMode.LOCAL_WHISPER
 
+    private fun resolveInstalledDescriptor(context: Context): WhisperModelDescriptor? {
+        if (selectedModelId != null) {
+            return WhisperModelManager.catalog.firstOrNull { it.id == selectedModelId }?.takeIf { desc ->
+                WhisperModelManager.verifyIntegrity(WhisperModelManager.modelFile(context, desc.id), desc.expectedSha256)
+            }
+        }
+        // Prefer higher-accuracy Base if installed, otherwise Tiny
+        return WhisperModelManager.catalog.asReversed().firstOrNull { desc ->
+            WhisperModelManager.verifyIntegrity(WhisperModelManager.modelFile(context, desc.id), desc.expectedSha256)
+        }
+    }
+
     override fun isReady(context: Context): Boolean {
         if (!WhisperNativeBridge.isNativeLoaded) return false
-        val desc = WhisperModelManager.catalog.firstOrNull { it.id == selectedModelId } ?: return false
-        val file = WhisperModelManager.modelFile(context, selectedModelId)
-        return WhisperModelManager.verifyIntegrity(file, desc.expectedSha256)
+        return resolveInstalledDescriptor(context) != null
     }
 
     override suspend fun transcribeWav(
@@ -336,16 +352,12 @@ class LocalWhisperTranscriber(
         languageHint: String,
     ): TranscriptionResult = withContext(Dispatchers.Default) {
         val start = System.currentTimeMillis()
-        val desc = WhisperModelManager.catalog.firstOrNull { it.id == selectedModelId }
-            ?: error("Unknown Whisper model ID: $selectedModelId")
-        val modelFile = WhisperModelManager.modelFile(context, selectedModelId)
-
-        require(WhisperModelManager.verifyIntegrity(modelFile, desc.expectedSha256)) {
-            "Local Whisper model '$selectedModelId' is missing or failed SHA-256 verification. Audio is safely preserved at ${wavFile.name}."
-        }
         require(WhisperNativeBridge.isNativeLoaded) {
-            "Native whisper.cpp JNI library (libkumepo_whisper.so) is not bundled in this debug build. Audio is safely preserved; switch to OS On-Device ASR or edit manually."
+            "当前安装包未内置 whisper.cpp 原生库；可配置 API 语音识别模型或使用系统语音听写"
         }
+        val desc = resolveInstalledDescriptor(context)
+            ?: error("尚未安装端侧 Whisper 模型，请在设置中下载安装或切换 API 语音识别")
+        val modelFile = WhisperModelManager.modelFile(context, desc.id)
 
         val samples = decodeWav16kToFloatArray(wavFile)
         val text = WhisperNativeBridge.nativeTranscribePcm16k(modelFile.absolutePath, samples, languageHint)
@@ -360,7 +372,8 @@ class LocalWhisperTranscriber(
 
 /**
  * User-configured API Speech Transcriber (`POST {baseUrl}/audio/transcriptions`).
- * Only runs when user explicitly selects API transcription mode and saves their own API key in Keystore.
+ * Automatically routes via `ApiModelRouter`: dedicated ASR API profile takes priority,
+ * or reuses the unified Local AI gateway + `asrModel` when Smart Routing is active.
  */
 class ApiWhisperTranscriber(
     private val settings: AppSettings,
@@ -368,7 +381,7 @@ class ApiWhisperTranscriber(
     override val mode = AsrMode.CLOUD_API
 
     override fun isReady(context: Context): Boolean =
-        settings.isAsrApiConfigured && !settings.asrApiKey().isNullOrBlank()
+        settings.resolveApiRoute(AiTaskWorkload.VOICE_ASR) != null
 
     override suspend fun transcribeWav(
         context: Context,
@@ -376,15 +389,30 @@ class ApiWhisperTranscriber(
         languageHint: String,
     ): TranscriptionResult {
         val start = System.currentTimeMillis()
-        val profile = settings.asrApiProfile
-        val key = settings.asrApiKey().orEmpty()
-        val text = DeviceAiClient.transcribeWav(
-            baseUrl = profile.baseUrl,
-            apiKey = key,
-            model = profile.defaultModel,
-            wavFile = wavFile,
-            languageHint = languageHint,
-        )
+        val route = settings.resolveApiRoute(AiTaskWorkload.VOICE_ASR)
+            ?: throw IllegalStateException("尚未配置语音识别 API 模型，请在设置 → 配置 API 中填写")
+        val text = runCatching {
+            DeviceAiClient.transcribeWav(
+                baseUrl = route.baseUrl,
+                apiKey = route.apiKey,
+                model = route.model,
+                wavFile = wavFile,
+                languageHint = languageHint,
+            )
+        }.recoverCatching { firstErr ->
+            val fb = route.fallbackModel
+            if (!fb.isNullOrBlank()) {
+                DeviceAiClient.transcribeWav(
+                    baseUrl = route.baseUrl,
+                    apiKey = route.apiKey,
+                    model = fb,
+                    wavFile = wavFile,
+                    languageHint = languageHint,
+                )
+            } else {
+                throw firstErr
+            }
+        }.getOrThrow()
         return TranscriptionResult(
             text = text.trim(),
             modeUsed = AsrMode.CLOUD_API,
@@ -394,10 +422,190 @@ class ApiWhisperTranscriber(
     }
 }
 
+/** Unified file-transcription dispatcher picking API route (including smart-routed ASR model) or local Whisper. */
+object KumepoAsrDispatcher {
+    fun resolveTranscriber(context: Context, settings: AppSettings): SpeechTranscriber? {
+        val api = ApiWhisperTranscriber(settings)
+        val local = LocalWhisperTranscriber()
+        return when {
+            settings.asrMode == "api" && api.isReady(context) -> api
+            local.isReady(context) -> local
+            // Even when `asrMode == "local"`, if the user configured a smart-routed ASR model on their unified API, honor it!
+            settings.localAiProfile.smartRouting && api.isReady(context) -> api
+            else -> null
+        }
+    }
+
+    fun hasFileTranscriber(context: Context, settings: AppSettings): Boolean =
+        resolveTranscriber(context, settings) != null
+
+    fun activeRouteHint(context: Context, settings: AppSettings): String {
+        val apiRoute = settings.resolveApiRoute(AiTaskWorkload.VOICE_ASR)
+        val localReady = LocalWhisperTranscriber().isReady(context)
+        return when {
+            settings.asrMode == "api" && apiRoute != null -> "自动转写 · ${apiRoute.routeReason}"
+            localReady -> "自动转写 · 端侧离线 Whisper"
+            settings.localAiProfile.smartRouting && apiRoute != null -> "自动转写 · ${apiRoute.routeReason}"
+            OsOnDeviceCapabilityChecker().isTrueOnDeviceAvailable(context) -> "可使用系统离线语音听写，或在设置中配置语音 API 模型"
+            OsOnDeviceCapabilityChecker().isAnySystemRecognitionAvailable(context) -> "可使用系统语音听写，或在设置中配置语音 API 模型"
+            else -> "录音会原样保存在本机；在「设置 → 配置 API」中指定语音识别模型即可自动转写"
+        }
+    }
+
+    suspend fun transcribeWav(context: Context, settings: AppSettings, wavFile: File): TranscriptionResult {
+        val t = resolveTranscriber(context, settings)
+            ?: throw IllegalStateException("未检测到可用的语音转写引擎，请在设置中配置语音识别模型")
+        return t.transcribeWav(context, wavFile)
+    }
+}
+
 class OsOnDeviceCapabilityChecker {
     fun isTrueOnDeviceAvailable(context: Context): Boolean {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
+    }
+
+    fun isAnySystemRecognitionAvailable(context: Context): Boolean {
+        return isTrueOnDeviceAvailable(context) ||
+            runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+    }
+}
+
+/**
+ * Native Android SpeechRecognizer wrapper (must be created/used on Main thread).
+ * Automatically prefers Android 12+ on-device offline recognizer when available.
+ */
+class SystemSpeechRecognizerController(private val context: Context) {
+    private var recognizer: SpeechRecognizer? = null
+    var isOnDevice: Boolean = false
+        private set
+
+    fun start(
+        onPartial: (String) -> Unit,
+        onFinal: (String) -> Unit,
+        onAmplitude: (Float) -> Unit,
+        onError: (String) -> Unit,
+        onEnded: () -> Unit,
+    ): Boolean {
+        stop()
+        val checker = OsOnDeviceCapabilityChecker()
+        val onDeviceOk = checker.isTrueOnDeviceAvailable(context)
+        val rec = runCatching {
+            if (onDeviceOk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                isOnDevice = true
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            } else if (checker.isAnySystemRecognitionAvailable(context)) {
+                isOnDevice = false
+                SpeechRecognizer.createSpeechRecognizer(context)
+            } else {
+                null
+            }
+        }.getOrNull() ?: run {
+            onError("当前设备未提供系统语音识别服务，请在设置中配置 API 语音识别模型")
+            return false
+        }
+
+        recognizer = rec
+        rec.setRecognitionListener(
+            object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) = Unit
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) {
+                    val norm = ((rmsdB + 2f) / 12f).coerceIn(0.05f, 1f)
+                    onAmplitude(norm)
+                }
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+                override fun onError(error: Int) {
+                    val msg = when (error) {
+                        SpeechRecognizer.ERROR_AUDIO -> "麦克风音频采集异常"
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "缺少麦克风权限"
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "系统语音服务网络不可用"
+                        SpeechRecognizer.ERROR_NO_MATCH -> "未识别到清晰语音，请再试一次"
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "说话超时，未检测到语音"
+                        else -> "系统语音识别失败 (代码 $error)"
+                    }
+                    onError(msg)
+                    onEnded()
+                }
+                override fun onResults(results: Bundle?) {
+                    val best = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+                    if (best.isNotEmpty()) onFinal(best)
+                    onEnded()
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+                    if (partial.isNotEmpty()) onPartial(partial)
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            },
+        )
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            if (isOnDevice) {
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            }
+        }
+        return runCatching {
+            rec.startListening(intent)
+            true
+        }.getOrElse {
+            onError("无法启动系统语音听写：${it.message ?: it.javaClass.simpleName}")
+            stop()
+            false
+        }
+    }
+
+    fun stop() {
+        runCatching { recognizer?.stopListening() }
+        runCatching { recognizer?.destroy() }
+        recognizer = null
+    }
+}
+
+/** Lightweight local WAV audio player for playing back saved voice inspiration recordings. */
+object AudioPlaybackController {
+    private var player: MediaPlayer? = null
+    private val _playingPath = MutableStateFlow<String?>(null)
+    val playingPath: StateFlow<String?> = _playingPath.asStateFlow()
+
+    fun toggle(path: String, onError: (String) -> Unit = {}) {
+        if (_playingPath.value == path) {
+            stop()
+            return
+        }
+        stop()
+        val f = File(path)
+        if (!f.exists() || f.length() <= 44L) {
+            onError("未找到本机录音文件")
+            return
+        }
+        runCatching {
+            val mp = MediaPlayer().apply {
+                setDataSource(f.absolutePath)
+                setOnCompletionListener { stop() }
+                setOnErrorListener { _, _, _ ->
+                    stop()
+                    true
+                }
+                prepare()
+                start()
+            }
+            player = mp
+            _playingPath.value = path
+        }.onFailure {
+            stop()
+            onError("无法播放录音：${it.message ?: "格式不支持"}")
+        }
+    }
+
+    fun stop() {
+        runCatching { player?.stop() }
+        runCatching { player?.release() }
+        player = null
+        _playingPath.value = null
     }
 }
 

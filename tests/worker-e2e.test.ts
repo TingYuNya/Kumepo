@@ -432,5 +432,35 @@ describe("Kumepo Cloudflare Worker Full-Stack Integration Tests (Real SQLite D1)
     expect(dupes.json.candidates.length).toBeGreaterThanOrEqual(1);
     expect(dupes.json.candidates[0].bug_id).toBe(b1.json.id);
     expect(dupes.json.candidates[0].similarity_score).toBeGreaterThanOrEqual(0.3);
+
+    // 5. Delete workspace project (soft delete + safely unassign tasks)
+    const createdProj = await req(
+      `/api/v1/workspaces/${wsId}/projects`,
+      { method: "POST", body: JSON.stringify({ name: "Temp Deletable Project" }) },
+      token,
+    );
+    expect(createdProj.status).toBe(201);
+    const delProjId = createdProj.json.id as string;
+
+    const boundTask = await req(
+      `/api/v1/workspaces/${wsId}/tasks`,
+      { method: "POST", body: JSON.stringify({ title: "Preserved Task", project_id: delProjId }) },
+      token,
+    );
+    expect(boundTask.status).toBe(201);
+
+    const delRes = await req(`/api/v1/workspaces/${wsId}/projects/${delProjId}`, { method: "DELETE" }, token);
+    expect(delRes.status).toBe(200);
+    expect(delRes.json.deleted).toBe(true);
+
+    const projListAfter = await req(`/api/v1/workspaces/${wsId}/projects`, {}, token);
+    expect((projListAfter.json.projects as Array<{ id: string }>).some((p) => p.id === delProjId)).toBe(false);
+
+    const taskListAfter = await req(`/api/v1/workspaces/${wsId}/tasks`, {}, token);
+    const preserved = (taskListAfter.json.tasks as Array<{ id: string; project_id: string | null }>).find(
+      (t) => t.id === boundTask.json.id,
+    );
+    expect(preserved).toBeDefined();
+    expect(preserved?.project_id).toBeNull();
   });
 });

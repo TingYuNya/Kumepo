@@ -64,10 +64,21 @@ class RelayClient(private val settings: AppSettings) {
         val expiresAt: String,
     )
     data class RunEvent(val type: String, val text: String)
-    data class SuggestedTask(val title: String, val rationale: String, val priority: String)
+    data class SuggestedTask(
+        val title: String,
+        val rationale: String,
+        val priority: String,
+        val category: String = "todo",
+    )
+    data class TaskClassification(
+        val id: String,
+        val category: String,
+        val priority: String,
+    )
     data class ProjectReviewResult(
         val suggestedTasks: List<SuggestedTask>,
         val obsoleteItemIds: List<String>,
+        val taskClassifications: List<TaskClassification> = emptyList(),
         val isMock: Boolean,
     )
 
@@ -162,6 +173,10 @@ class RelayClient(private val settings: AppSettings) {
                 repoRef = p.optStringOrNull("repo_ref"),
             )
         }
+    }
+
+    suspend fun deleteProject(ws: String, projectId: String) {
+        call("DELETE", "/workspaces/$ws/projects/$projectId")
     }
 
     suspend fun providers(ws: String): List<Provider> {
@@ -340,19 +355,30 @@ class RelayClient(private val settings: AppSettings) {
         val o = JSONObject(call("POST", "/workspaces/$ws/ai/project-review", body))
         val sugArr = o.optJSONArray("suggested_tasks") ?: JSONArray()
         val obsArr = o.optJSONArray("obsolete_item_ids") ?: JSONArray()
+        val clsArr = o.optJSONArray("task_classifications") ?: JSONArray()
         return ProjectReviewResult(
             suggestedTasks = (0 until sugArr.length()).mapNotNull { i ->
                 val s = sugArr.optJSONObject(i) ?: return@mapNotNull null
                 val title = s.optString("title").trim()
                 if (title.isEmpty()) return@mapNotNull null
+                val cat = s.optString("category", "todo").takeIf { it in setOf("todo", "requirement", "bug") } ?: "todo"
                 SuggestedTask(
                     title = title,
                     rationale = s.optString("rationale").trim(),
                     priority = s.optString("priority", "medium"),
+                    category = cat,
                 )
             },
             obsoleteItemIds = (0 until obsArr.length()).mapNotNull { i ->
                 obsArr.optString(i).takeIf { it.isNotBlank() }
+            },
+            taskClassifications = (0 until clsArr.length()).mapNotNull { i ->
+                val c = clsArr.optJSONObject(i) ?: return@mapNotNull null
+                val id = c.optString("id").trim()
+                if (id.isEmpty()) return@mapNotNull null
+                val cat = c.optString("category", "todo").takeIf { it in setOf("todo", "requirement", "bug") } ?: "todo"
+                val prio = c.optString("priority", "none").takeIf { it in setOf("urgent", "high", "medium", "low", "none") } ?: "none"
+                TaskClassification(id = id, category = cat, priority = prio)
             },
             isMock = o.optBoolean("is_mock", false),
         )

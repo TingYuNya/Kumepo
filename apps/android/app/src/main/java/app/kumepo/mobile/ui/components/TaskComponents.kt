@@ -316,6 +316,7 @@ class TaskEditState(val original: LocalTask) {
     var title by mutableStateOf(original.title)
     var notes by mutableStateOf(original.description)
     var date by mutableStateOf(Dates.parse(original.allDayDate))
+    var category by mutableStateOf(original.category)
     var priority by mutableStateOf(if (original.priority == "urgent") "high" else original.priority)
     var status by mutableStateOf(original.status)
 
@@ -324,6 +325,7 @@ class TaskEditState(val original: LocalTask) {
             title = title.trim().ifBlank { original.title },
             description = notes.trim(),
             allDayDate = date?.toString(),
+            category = category,
             priority = priority,
             status = status,
         )
@@ -374,6 +376,14 @@ fun TaskEditorBody(
         Spacer(Modifier.height(20.dp))
         FieldLabel("日期")
         DateChips(selected = st.date, onSelect = { st.date = it })
+
+        Spacer(Modifier.height(16.dp))
+        FieldLabel("类型")
+        SegmentedControl(
+            options = listOf("todo" to "待办", "requirement" to "需求", "bug" to "Bug"),
+            selected = st.category,
+            onSelect = { st.category = it },
+        )
 
         Spacer(Modifier.height(16.dp))
         FieldLabel("优先级")
@@ -469,7 +479,7 @@ fun TaskEditorSheet(
             TaskEditorBody(
                 st = st,
                 canDispatch = canDispatch,
-                primaryLabel = "完成",
+                primaryLabel = "保存",
                 onPrimary = { onDismiss(st.edited()) },
                 onDelete = { onDelete(task) },
                 onDispatch = { onDispatch(st.edited() ?: task) },

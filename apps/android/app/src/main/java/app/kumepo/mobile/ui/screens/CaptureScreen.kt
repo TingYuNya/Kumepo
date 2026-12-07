@@ -11,9 +11,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,18 +27,23 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,16 +70,19 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import app.kumepo.mobile.asr.ApiWhisperTranscriber
-import app.kumepo.mobile.asr.LocalWhisperTranscriber
+import app.kumepo.mobile.asr.KumepoAsrDispatcher
+import app.kumepo.mobile.asr.OsOnDeviceCapabilityChecker
 import app.kumepo.mobile.asr.PcmWavRecorder
+import app.kumepo.mobile.asr.SystemSpeechRecognizerController
 import app.kumepo.mobile.data.AppSettings
+import app.kumepo.mobile.data.DeviceAiClient
 import app.kumepo.mobile.data.LocalCaptureItem
 import app.kumepo.mobile.media.ImageSanitizer
 import app.kumepo.mobile.ui.Dates
@@ -96,9 +104,15 @@ import java.time.LocalDate
 
 private const val DRAFT_PREFS = "kumepo_capture_draft"
 
+private fun normalizeCaptureKind(raw: String?): String = when (raw) {
+    "todo", "requirement", "bug", "idea" -> raw
+    "note" -> "idea"
+    else -> "todo"
+}
+
 /**
- * Quick capture: one screen for text, real 16 kHz voice recording, screenshots and clipboard.
- * Everything is saved locally first; the text draft is persisted so leaving never loses input.
+ * Quick capture screen with crystal-clear 4-way classification (`待办 / 需求 / Bug / 灵感`)
+ * and automatic speech transcription (API Whisper / Local Whisper / Android native SpeechRecognizer).
  */
 @Composable
 fun CaptureScreen(
@@ -119,9 +133,21 @@ fun CaptureScreen(
     val scope = rememberCoroutineScope()
     val draftPrefs = remember { context.getSharedPreferences(DRAFT_PREFS, Context.MODE_PRIVATE) }
 
+    val hasFileAsr = remember(settings.asrMode, settings.asrApiProfile, settings.localAiProfile) {
+        KumepoAsrDispatcher.hasFileTranscriber(context, settings)
+    }
+    val hasSystemSpeech = remember {
+        OsOnDeviceCapabilityChecker().isAnySystemRecognitionAvailable(context)
+    }
+    val systemRecognizer = remember { SystemSpeechRecognizerController(context) }
+
     var text by rememberSaveable { mutableStateOf(initialText ?: draftPrefs.getString("text", "") ?: "") }
-    var kind by rememberSaveable { mutableStateOf(initialKind ?: draftPrefs.getString("kind", "todo") ?: "todo") }
-    var dateIso by rememberSaveable { mutableStateOf<String?>(Dates.today().toString()) }
+    var kind by rememberSaveable {
+        mutableStateOf(
+            normalizeCaptureKind(initialKind ?: draftPrefs.getString("kind", "todo")),
+        )
+    }
+    var dateIso by rememberSaveable { mutableStateOf<String?>(null) }
     var chosenProjectId by rememberSaveable(defaultProjectId) {
         mutableStateOf(defaultProjectId?.takeIf { it.isNotBlank() && it != "__unassigned__" } ?: store.projects.firstOrNull()?.id)
     }
@@ -137,25 +163,62 @@ fun CaptureScreen(
     var startedAt by remember { mutableLongStateOf(0L) }
     var elapsed by remember { mutableLongStateOf(0L) }
     var confirmLeave by remember { mutableStateOf(false) }
+
+    // Automatic transcription & live dictation state
+    var isDictating by remember { mutableStateOf(false) }
+    var partialDictation by remember { mutableStateOf("") }
+    var isTranscribingAudio by remember { mutableStateOf(false) }
+    var transcribedAudioPath by remember { mutableStateOf<String?>(null) }
+    var transcribeStatusText by remember { mutableStateOf<String?>(null) }
+    var pendingMicAction by remember { mutableStateOf("record") }
+
     val isRecording = recordingJob != null
 
     LaunchedEffect(text, kind) {
         draftPrefs.edit().putString("text", text).putString("kind", kind).apply()
     }
-    LaunchedEffect(isRecording) {
-        while (isRecording) {
+    LaunchedEffect(isRecording, isDictating) {
+        while (isRecording || isDictating) {
             elapsed = System.currentTimeMillis() - startedAt
             delay(200)
         }
     }
 
+    fun transcribeWavFileNow(wavPath: String) {
+        if (!KumepoAsrDispatcher.hasFileTranscriber(context, settings)) return
+        isTranscribingAudio = true
+        transcribeStatusText = "正在自动语音转写…"
+        error = null
+        scope.launch {
+            runCatching { KumepoAsrDispatcher.transcribeWav(context, settings, File(wavPath)) }
+                .onSuccess { res ->
+                    transcribedAudioPath = wavPath
+                    if (res.text.isNotBlank()) {
+                        text = if (text.isBlank()) res.text else text.trimEnd() + "\n" + res.text
+                        transcribeStatusText = "已完成自动转写（${res.elapsedMs} ms）"
+                    } else {
+                        transcribeStatusText = "转写完成，但未识别到有效语音"
+                    }
+                }
+                .onFailure { err ->
+                    transcribeStatusText = null
+                    error = "自动转写失败：${err.message ?: "请检查 API 配置"}"
+                }
+            isTranscribingAudio = false
+        }
+    }
+
     fun startRecording() {
+        systemRecognizer.stop()
+        isDictating = false
+        partialDictation = ""
         val dir = File(context.filesDir, "recordings").apply { mkdirs() }
         val f = File(dir, "rec_${System.currentTimeMillis()}.wav")
         recordingFile = f
         startedAt = System.currentTimeMillis()
         elapsed = 0
         error = null
+        transcribeStatusText = null
         recordingJob = scope.launch {
             runCatching { PcmWavRecorder.recordUntilStopped(f, onAmplitude = { amplitude = it }) }
                 .onFailure { if (it !is kotlinx.coroutines.CancellationException) error = "录音失败：${it.message}" }
@@ -172,28 +235,100 @@ fun CaptureScreen(
             if (keep && f != null && f.exists() && f.length() > 44) {
                 audioPath?.let { File(it).delete() }
                 audioPath = f.absolutePath
-                audioSeconds = ((f.length() - 44) / (PcmWavRecorder.SAMPLE_RATE_HZ * 2)).toInt()
+                transcribedAudioPath = null
+                audioSeconds = ((f.length() - 44) / (PcmWavRecorder.SAMPLE_RATE_HZ * 2)).toInt().coerceAtLeast(1)
+                // Automatically transcribe right away when API or native Whisper is ready!
+                if (KumepoAsrDispatcher.hasFileTranscriber(context, settings)) {
+                    transcribeWavFileNow(f.absolutePath)
+                }
             } else {
                 f?.delete()
             }
         }
     }
 
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startRecording() else error = "需要麦克风权限才能录音。可在系统设置中开启。"
+    fun startSystemDictation() {
+        if (isRecording) stopRecording(keep = true)
+        startedAt = System.currentTimeMillis()
+        elapsed = 0
+        error = null
+        partialDictation = ""
+        val ok = systemRecognizer.start(
+            onPartial = { p -> partialDictation = p },
+            onFinal = { finalText ->
+                partialDictation = ""
+                if (finalText.isNotBlank()) {
+                    text = if (text.isBlank()) finalText else text.trimEnd() + "\n" + finalText
+                    transcribeStatusText = if (systemRecognizer.isOnDevice) "已完成端侧离线语音识别" else "已完成系统语音识别"
+                }
+            },
+            onAmplitude = { amp -> amplitude = amp },
+            onError = { msg -> error = msg },
+            onEnded = {
+                isDictating = false
+                amplitude = 0f
+                partialDictation = ""
+            },
+        )
+        isDictating = ok
     }
 
-    fun toggleRecording() {
-        if (isRecording) { stopRecording(); return }
+    fun stopSystemDictation() {
+        systemRecognizer.stop()
+        if (partialDictation.isNotBlank()) {
+            text = if (text.isBlank()) partialDictation else text.trimEnd() + "\n" + partialDictation
+        }
+        partialDictation = ""
+        isDictating = false
+        amplitude = 0f
+    }
+
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            if (pendingMicAction == "dictate") startSystemDictation() else startRecording()
+        } else {
+            error = "需要麦克风权限才能录音或语音听写，可在系统设置中开启。"
+        }
+    }
+
+    fun requestMic(mode: String) {
+        pendingMicAction = mode
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            startRecording()
+            if (mode == "dictate") startSystemDictation() else startRecording()
         } else {
             micPermission.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
-    LaunchedEffect(autoRecord) { if (autoRecord && !isRecording && audioPath == null) toggleRecording() }
-    DisposableEffect(Unit) { onDispose { recordingJob?.cancel() } }
+    fun toggleRecording() {
+        if (isRecording) {
+            stopRecording()
+            return
+        }
+        if (isDictating) {
+            stopSystemDictation()
+            return
+        }
+        // Smart default: if API/Whisper file ASR is ready, record WAV + auto-transcribe;
+        // otherwise if system live speech recognition is available, start live dictation directly!
+        if (hasFileAsr || !hasSystemSpeech) {
+            requestMic("record")
+        } else {
+            requestMic("dictate")
+        }
+    }
+
+    LaunchedEffect(autoRecord) {
+        if (autoRecord && !isRecording && !isDictating && audioPath == null) {
+            toggleRecording()
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            recordingJob?.cancel()
+            systemRecognizer.stop()
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -206,7 +341,7 @@ fun CaptureScreen(
                 imagePath?.let { File(it).delete() }
                 imagePath = f.absolutePath
                 imageInfo = "${s.width}×${s.height} · ${s.bytes.size / 1024} KB · 已移除 EXIF"
-                if (kind == "todo" || kind == "note") kind = "bug"
+                if (kind == "idea") kind = "bug"
             }
         }
     }
@@ -218,61 +353,111 @@ fun CaptureScreen(
         }
     }
 
-    val canSave = !isRecording && (text.isNotBlank() || audioPath != null || imagePath != null)
+    val isTaskKind = kind in setOf("todo", "requirement", "bug")
+    val canSave = !isRecording && !isDictating && (text.isNotBlank() || audioPath != null || imagePath != null)
 
     fun save() {
         val trimmed = text.trim()
         val date: LocalDate? = Dates.parse(dateIso)
+        val projName = store.projects.firstOrNull { it.id == chosenProjectId }?.name
+
         val message: String
-        if (kind == "todo" && trimmed.isNotEmpty()) {
-            val firstLine = trimmed.lineSequence().first().take(120)
-            val rest = trimmed.removePrefix(firstLine).trim()
-            store.addTask(firstLine, date, description = rest, projectId = chosenProjectId)
-            val projName = store.projects.firstOrNull { it.id == chosenProjectId }?.name
-            message = if (projName != null) "已添加到「$projName」" else if (date != null) "已添加到${Dates.relativeLabel(date)}" else "已添加到待办"
+        if (isTaskKind && (trimmed.isNotEmpty() || audioPath == null)) {
+            val titleFallback = when (kind) {
+                "bug" -> "截图 Bug 记录"
+                "requirement" -> "新需求"
+                else -> "新待办"
+            }
+            val firstLine = trimmed.lineSequence().firstOrNull()?.take(120)?.ifBlank { null } ?: titleFallback
+            val bodyRest = buildString {
+                val rest = trimmed.removePrefix(firstLine).trim()
+                if (rest.isNotBlank()) append(rest)
+                if (imagePath != null) {
+                    if (isNotEmpty()) append("\n")
+                    append("[已附截图] ${imageInfo.orEmpty()}")
+                }
+            }
+            val initialPriority = if (kind == "bug") "high" else "none"
+            val createdTask = store.addTask(
+                title = firstLine,
+                date = date,
+                priority = initialPriority,
+                description = bodyRest,
+                projectId = chosenProjectId,
+                category = kind,
+            )
+
+            // When local AI API is configured and user created a plain todo, let the lightweight summary model
+            // auto-refine category (todo/requirement/bug) & urgency priority in the background!
+            if (settings.isLocalAiConfigured && kind == "todo" && trimmed.length >= 4) {
+                appScope.launch {
+                    runCatching { DeviceAiClient.classifyTaskRouted(settings, createdTask.title, createdTask.description) }
+                        .onSuccess { cls ->
+                            val latest = store.tasks.firstOrNull { it.id == createdTask.id } ?: return@onSuccess
+                            if (latest.category != cls.category || (latest.priority == "none" && cls.priority != "none")) {
+                                store.updateTask(
+                                    latest.copy(
+                                        category = cls.category,
+                                        priority = if (latest.priority == "none") cls.priority else latest.priority,
+                                    ),
+                                )
+                            }
+                        }
+                }
+            }
+
+            val kindLabel = when (kind) {
+                "requirement" -> "需求"
+                "bug" -> "Bug"
+                else -> "待办"
+            }
+            message = if (projName != null) "已添加${kindLabel}到「$projName」" else "已添加${kindLabel}"
         } else {
-            message = "已保存灵感卡片"
-        }
-        if (kind != "todo" || audioPath != null || imagePath != null) {
+            val wav = audioPath
+            val needsBgAsr = wav != null && transcribedAudioPath != wav && KumepoAsrDispatcher.hasFileTranscriber(context, settings)
             val item = LocalCaptureItem(
                 sourceType = when {
-                    audioPath != null -> "voice"
+                    wav != null -> "voice"
                     imagePath != null -> "image"
                     else -> "text"
                 },
-                intentKind = if (kind == "note") "auto" else kind,
+                intentKind = kind,
                 originalText = trimmed,
-                audioFilePath = audioPath,
+                machineTranscript = if (wav != null && transcribedAudioPath == wav && trimmed.isNotBlank()) trimmed else null,
+                audioFilePath = wav,
                 attachmentPath = imagePath,
-                asrStatus = if (audioPath != null) "saved" else null,
+                asrStatus = when {
+                    wav == null -> null
+                    transcribedAudioPath == wav -> "transcribed"
+                    needsBgAsr -> "transcribing"
+                    else -> "saved"
+                },
                 projectId = chosenProjectId,
             )
             store.saveItem(item)
-            val wav = audioPath
-            if (wav != null) {
-                val transcriber = if (settings.asrMode == "api") {
-                    ApiWhisperTranscriber(settings)
-                } else {
-                    LocalWhisperTranscriber()
-                }
-                if (transcriber.isReady(context)) {
-                    store.saveItem(item.copy(asrStatus = "transcribing"))
-                    appScope.launch {
-                        val updated = runCatching { transcriber.transcribeWav(context, File(wav)) }
-                            .fold(
-                                onSuccess = { r -> item.copy(machineTranscript = r.text, asrStatus = "transcribed") },
-                                onFailure = { item.copy(asrStatus = "failed") },
-                            )
-                        store.saveItem(updated)
-                    }
+            if (wav != null && needsBgAsr) {
+                appScope.launch {
+                    val updated = runCatching { KumepoAsrDispatcher.transcribeWav(context, settings, File(wav)) }
+                        .fold(
+                            onSuccess = { r -> item.copy(machineTranscript = r.text, asrStatus = "transcribed") },
+                            onFailure = { err ->
+                                val reason = (err.message ?: "转写失败").take(60)
+                                item.copy(asrStatus = "failed:$reason")
+                            },
+                        )
+                    store.saveItem(updated)
                 }
             }
+            message = if (wav != null && needsBgAsr) "已保存语音灵感，正在后台自动转写…" else "已保存灵感卡片"
         }
+
         draftPrefs.edit().clear().apply()
         onSaved(message)
     }
 
-    BackHandler(enabled = isRecording) { confirmLeave = true }
+    BackHandler(enabled = isRecording || isDictating) {
+        if (isDictating) stopSystemDictation() else confirmLeave = true
+    }
 
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (!autoRecord && !autoPickImage) runCatching { focus.requestFocus() } }
@@ -288,7 +473,13 @@ fun CaptureScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         ) {
-            IconButton(onClick = { if (isRecording) confirmLeave = true else onClose() }) {
+            IconButton(onClick = {
+                when {
+                    isRecording -> confirmLeave = true
+                    isDictating -> { stopSystemDictation(); onClose() }
+                    else -> onClose()
+                }
+            }) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回（草稿会保留）", tint = c.inkPrimary)
             }
             Text("新记录", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary)
@@ -298,12 +489,12 @@ fun CaptureScreen(
 
         Column(Modifier.padding(horizontal = 16.dp)) {
             SegmentedControl(
-                options = listOf("todo" to "待办", "note" to "记录", "idea" to "灵感", "bug" to "Bug", "requirement" to "需求"),
+                options = listOf("todo" to "待办", "requirement" to "需求", "bug" to "Bug", "idea" to "灵感"),
                 selected = kind,
                 onSelect = { kind = it },
             )
-            if (kind == "todo") {
-                Spacer(Modifier.height(12.dp))
+            if (isTaskKind) {
+                Spacer(Modifier.height(10.dp))
                 DateChips(selected = Dates.parse(dateIso), onSelect = { dateIso = it?.toString() })
             }
             if (store.projects.isNotEmpty()) {
@@ -327,40 +518,65 @@ fun CaptureScreen(
                     )
                 }
             }
+            if (settings.isLocalAiConfigured && kind == "todo") {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.AutoAwesome, null, tint = c.accent, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "已接入 AI 分流：保存后自动研判待办/需求/Bug 与紧急优先级",
+                        fontSize = 11.5.sp,
+                        color = c.inkTertiary,
+                    )
+                }
+            }
         }
 
         Box(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
-            if (text.isEmpty()) {
+            if (text.isEmpty() && partialDictation.isEmpty()) {
                 Text(
                     when (kind) {
-                        "todo" -> "要做什么？第一行作为标题，其余作为备注"
-                        "bug" -> "描述现象、复现步骤和期望结果。可以附上截图。"
-                        "idea" -> "随手写下想法，之后可以整理成任务"
-                        "requirement" -> "描述需求背景、目标和验收标准"
-                        else -> "写点什么…"
+                        "todo" -> "要做什么？第一行作为标题，其余作为执行思路…"
+                        "bug" -> "描述 Bug 现象、复现步骤和期望结果（保存为高优项目卡）"
+                        "requirement" -> "描述需求目标与细节（直接进入项目列表，不再归为灵感）"
+                        else -> "随手记录灵感、语音或想法（将置顶显示，方便速理）"
                     },
-                    fontSize = 18.5.sp,
-                    lineHeight = 27.sp,
+                    fontSize = 18.sp,
+                    lineHeight = 26.sp,
                     color = c.inkTertiary,
                 )
             }
-            BasicTextField(
-                value = text,
-                onValueChange = { text = it },
-                textStyle = TextStyle(fontSize = 18.5.sp, lineHeight = 27.sp, color = c.inkPrimary),
-                cursorBrush = SolidColor(c.accent),
-                modifier = Modifier.fillMaxSize().focusRequester(focus),
-            )
+            Column(Modifier.fillMaxSize()) {
+                BasicTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    textStyle = TextStyle(fontSize = 18.sp, lineHeight = 26.sp, color = c.inkPrimary),
+                    cursorBrush = SolidColor(c.accent),
+                    modifier = Modifier.fillMaxWidth().weight(1f).focusRequester(focus),
+                )
+                if (partialDictation.isNotBlank()) {
+                    Text(
+                        text = "正在识别：$partialDictation",
+                        fontSize = 14.sp,
+                        color = c.accent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(KumepoShapes.chip)
+                            .background(c.accentSoft)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
         }
 
-        // Attachments
-        if (imagePath != null || audioPath != null || error != null) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Attachments & live ASR status
+        if (imagePath != null || audioPath != null || transcribeStatusText != null || error != null) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 imagePath?.let { path ->
                     AttachmentRow(
                         leading = { Thumbnail(path) },
@@ -373,25 +589,42 @@ fun CaptureScreen(
                     AttachmentRow(
                         leading = {
                             Box(Modifier.size(40.dp).clip(KumepoShapes.chip).background(c.accentSoft), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.GraphicEq, null, tint = c.accent, modifier = Modifier.size(20.dp))
+                                if (isTranscribingAudio) {
+                                    CircularProgressIndicator(strokeWidth = 2.dp, color = c.accent, modifier = Modifier.size(18.dp))
+                                } else {
+                                    Icon(Icons.Outlined.GraphicEq, null, tint = c.accent, modifier = Modifier.size(20.dp))
+                                }
                             }
                         },
                         title = "录音 ${formatDuration(audioSeconds * 1000L)}",
-                        subtitle = when {
-                            settings.asrMode == "api" && settings.isAsrApiConfigured -> "保存后通过已配置 API（${settings.asrApiProfile.defaultModel}）转写"
-                            settings.asrMode == "api" -> "已选 API 转写，但尚未在设置中填写密钥与模型；原始音频会保留在本机"
-                            LocalWhisperTranscriber().isReady(context) -> "保存后在本机离线转写"
-                            else -> "原始音频已保存在本机；可在设置中安装端侧模型或切换 API 转写"
+                        subtitle = transcribeStatusText ?: KumepoAsrDispatcher.activeRouteHint(context, settings),
+                        actionLabel = if (!isTranscribingAudio && hasFileAsr) "重新转写" else null,
+                        onAction = { transcribeWavFileNow(path) },
+                        onRemove = {
+                            File(path).delete()
+                            audioPath = null
+                            transcribedAudioPath = null
+                            transcribeStatusText = null
+                            audioSeconds = 0
                         },
-                        onRemove = { File(path).delete(); audioPath = null; audioSeconds = 0 },
                     )
+                }
+                if (audioPath == null && transcribeStatusText != null) {
+                    Text(transcribeStatusText!!, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = c.success)
                 }
                 error?.let { Text(it, fontSize = 13.sp, color = c.danger) }
             }
         }
 
         if (isRecording) {
-            RecordingPanel(elapsed = elapsed, amplitude = amplitude, onStop = { stopRecording() })
+            RecordingPanel(label = "录音中", elapsed = elapsed, amplitude = amplitude, onStop = { stopRecording() })
+        } else if (isDictating) {
+            RecordingPanel(
+                label = if (systemRecognizer.isOnDevice) "离线听写中" else "语音听写中",
+                elapsed = elapsed,
+                amplitude = amplitude,
+                onStop = { stopSystemDictation() },
+            )
         }
 
         HorizontalDivider(color = c.hairline)
@@ -399,12 +632,38 @@ fun CaptureScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 8.dp),
         ) {
-            IconButton(onClick = ::toggleRecording) {
+            IconButton(onClick = { if (isRecording) stopRecording() else requestMic("record") }) {
                 Icon(
                     if (isRecording) Icons.Outlined.Stop else Icons.Outlined.Mic,
-                    contentDescription = if (isRecording) "停止录音" else "录音",
+                    contentDescription = if (isRecording) "停止录音" else "录音并自动转写",
                     tint = if (isRecording) c.danger else c.inkSecondary,
                 )
+            }
+            if (hasSystemSpeech) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (isDictating) c.dangerSoft else c.surfaceMuted)
+                        .clickable(role = Role.Button) {
+                            if (isDictating) stopSystemDictation() else requestMic("dictate")
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Icon(
+                        if (isDictating) Icons.Outlined.Stop else Icons.Outlined.RecordVoiceOver,
+                        contentDescription = "系统语音听写",
+                        tint = if (isDictating) c.danger else c.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        if (isDictating) "停止听写" else "语音听写",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isDictating) c.danger else c.accent,
+                    )
+                }
             }
             IconButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                 Icon(Icons.Outlined.Image, contentDescription = "添加截图", tint = c.inkSecondary)
@@ -417,7 +676,7 @@ fun CaptureScreen(
                 Icon(Icons.Outlined.ContentPaste, contentDescription = "粘贴剪贴板", tint = c.inkSecondary)
             }
             Spacer(Modifier.weight(1f))
-            Text("仅保存在本机，联网后同步", fontSize = 12.sp, color = c.inkTertiary, modifier = Modifier.padding(end = 8.dp))
+            Text("本机优先", fontSize = 12.sp, color = c.inkTertiary, modifier = Modifier.padding(end = 8.dp))
         }
     }
 
@@ -445,7 +704,7 @@ private fun formatDuration(ms: Long): String {
 }
 
 @Composable
-private fun RecordingPanel(elapsed: Long, amplitude: Float, onStop: () -> Unit) {
+private fun RecordingPanel(label: String, elapsed: Long, amplitude: Float, onStop: () -> Unit) {
     val c = LocalKumepoColors.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -458,7 +717,7 @@ private fun RecordingPanel(elapsed: Long, amplitude: Float, onStop: () -> Unit) 
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(c.danger))
         Spacer(Modifier.width(10.dp))
-        Text("录音中", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.danger)
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.danger)
         Spacer(Modifier.width(8.dp))
         Text(formatDuration(elapsed), fontSize = 14.sp, fontFamily = FontFamily.Monospace, color = c.danger)
         Spacer(Modifier.width(14.dp))
@@ -487,6 +746,8 @@ private fun AttachmentRow(
     leading: @Composable () -> Unit,
     title: String,
     subtitle: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
     onRemove: () -> Unit,
 ) {
     val c = LocalKumepoColors.current
@@ -503,6 +764,20 @@ private fun AttachmentRow(
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.inkPrimary)
             Text(subtitle, fontSize = 12.sp, color = c.inkTertiary)
+        }
+        if (actionLabel != null && onAction != null) {
+            Text(
+                text = actionLabel,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = c.accent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(c.accentSoft)
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+            )
+            Spacer(Modifier.width(4.dp))
         }
         IconButton(onClick = onRemove) { Icon(Icons.Outlined.Close, contentDescription = "移除", tint = c.inkTertiary, modifier = Modifier.size(18.dp)) }
     }

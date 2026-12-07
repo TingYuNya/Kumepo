@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Cloud
@@ -32,14 +34,15 @@ import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Summarize
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
@@ -73,6 +76,8 @@ import app.kumepo.mobile.BuildConfig
 import app.kumepo.mobile.asr.WhisperInstallState
 import app.kumepo.mobile.asr.WhisperModelManager
 import app.kumepo.mobile.asr.WhisperNativeBridge
+import app.kumepo.mobile.data.AiTaskWorkload
+import app.kumepo.mobile.data.ApiModelRouter
 import app.kumepo.mobile.data.AppSettings
 import app.kumepo.mobile.data.DeviceAiClient
 import app.kumepo.mobile.data.DeviceApiProfile
@@ -125,9 +130,14 @@ fun MeScreen(
     val pairUrl = settings.backendUrl ?: "<RELAY_URL>"
     val pairCommand = "kumepo pair --url $pairUrl --code <CODE>\nkumepo start"
 
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = Modifier.fillMaxSize().background(c.canvas),
+    ) {
     Column(
         Modifier
             .fillMaxSize()
+            .widthIn(max = 760.dp)
             .verticalScroll(rememberScrollState())
             .padding(ContentPadding),
     ) {
@@ -274,6 +284,7 @@ fun MeScreen(
             }
         }
     }
+    }
 }
 
 /**
@@ -309,9 +320,14 @@ fun AppSettingsScreen(
             Text("设置", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary)
         }
 
+        Box(
+            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxSize(),
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
+                .widthIn(max = 760.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 32.dp),
@@ -327,9 +343,25 @@ fun AppSettingsScreen(
                     )
                 }
                 GroupDivider()
+                Column(Modifier.padding(16.dp)) {
+                    FieldLabel("已完成任务自动清理")
+                    SegmentedControl(
+                        options = listOf("0" to "仅手动", "1" to "1 天", "7" to "7 天", "30" to "30 天"),
+                        selected = settings.completedAutoDeleteDays.toString(),
+                        onSelect = { raw ->
+                            val days = raw.toIntOrNull() ?: 0
+                            settings.updateCompletedAutoDeleteDays(days)
+                            val purged = store.purgeExpiredCompletedTasks(days)
+                            onMessage(
+                                if (purged > 0) "已更新自动清理策略并清理 $purged 条过期已完成" else "已完成清理策略：${retentionLabel(days)}",
+                            )
+                        },
+                    )
+                }
+                GroupDivider()
                 ListRow(
-                    "AI 自动巡检项目与灵感",
-                    subtitle = "连接 AI 模型后自动巡检当前项目：生成虚线待办建议，并清理已落地灵感（可撤销）",
+                    "AI 自动巡检与推荐灵感",
+                    subtitle = "连接 AI 模型后自动分类待办/需求/Bug、生成虚线建议，并清理已落地灵感（与计划页筛选角标联动）",
                 ) {
                     Switch(checked = settings.aiAutoReviewOnOpen, onCheckedChange = settings::updateAiAutoReviewOnOpen)
                 }
@@ -382,12 +414,12 @@ fun AppSettingsScreen(
                 if (settings.asrMode == "api") {
                     GroupDivider()
                     val asrProf = settings.asrApiProfile
+                    val resolvedAsr = settings.resolveApiRoute(AiTaskWorkload.VOICE_ASR)
                     ListRow(
                         title = asrProf.name.ifBlank { "API 语音转写接口" },
-                        subtitle = if (asrProf.isConfigured) {
-                            "默认模型：${asrProf.defaultModel} · 密钥已加密保存在本机"
-                        } else {
-                            "尚未配置，点击右侧按钮填写接口地址、密钥与转写模型"
+                        subtitle = when {
+                            resolvedAsr != null -> "当前生效：${resolvedAsr.routeReason} · 密钥已加密保存在本机"
+                            else -> "尚未配置，可单独填写接口，或在下方「本地消息处理 API」直接指定语音识别模型"
                         },
                         onClick = { onOpenApiConfig("asr") },
                     ) {
@@ -524,12 +556,18 @@ fun AppSettingsScreen(
             SectionHeader("本地消息处理 API 模型", modifier = Modifier.padding(top = 16.dp))
             ListGroup {
                 val aiProf = settings.localAiProfile
+                val routeSummary = buildList {
+                    if (aiProf.defaultModel.isNotBlank()) add("主力：${aiProf.defaultModel}")
+                    if (aiProf.asrModel.isNotBlank()) add("语音：${aiProf.asrModel}")
+                    if (aiProf.summaryModel.isNotBlank()) add("总结：${aiProf.summaryModel}")
+                }.joinToString(" · ")
                 ListRow(
-                    title = aiProf.name.ifBlank { "本机 AI 消息处理接口" },
+                    title = aiProf.name.ifBlank { "本机 AI 与智能分流接口" },
                     subtitle = if (aiProf.isConfigured) {
-                        "默认模型：${aiProf.defaultModel} · 用于本机项目巡检与灵感整理"
+                        val routingTag = if (aiProf.smartRouting) "智能分流已开" else "固定默认模型"
+                        "$routeSummary · $routingTag"
                     } else {
-                        "配置个人 API 后，本地模式也能自动巡检项目与整理消息"
+                        "一次配置 Key，支持给语音识别与日用总结分别指定模型并智能分流调度"
                     },
                     onClick = { onOpenApiConfig("local_ai") },
                 ) {
@@ -563,6 +601,7 @@ fun AppSettingsScreen(
                 GroupDivider(50.dp)
                 ListRow("数据存储", subtitle = if (settings.isConnected) "本机 SQLite + 你的 Cloudflare D1" else "仅保存在本机 SQLite，不会上传", leadingIcon = Icons.Outlined.CloudOff)
             }
+        }
         }
     }
 }
@@ -712,9 +751,14 @@ fun ApiConfigScreen(
             )
         }
 
+        Box(
+            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxSize(),
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
+                .widthIn(max = 760.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(top = 8.dp, bottom = 32.dp),
@@ -724,12 +768,20 @@ fun ApiConfigScreen(
                     ApiProviderConfigEditor(
                         profile = settings.asrApiProfile,
                         savedApiKeyProvider = settings::asrApiKey,
+                        showSmartRoutingSlots = false,
                         namePlaceholder = "例如：OpenAI Whisper / 硅基流动",
                         endpointPlaceholder = "https://your-api-endpoint.com/v1",
                         defaultModelPlaceholder = "例如：whisper-1 / FunAudioLLM/SenseVoiceSmall",
                         helperNotice = "录音仅发送至你配置的 API 地址；密钥经 Android Keystore 加密保存在本机，不会写入日志。",
-                        onSave = { name, baseUrl, newKey, models, defaultModel ->
-                            settings.saveAsrApiProfile(name, baseUrl, newKey, models, defaultModel)
+                        onSave = { name, baseUrl, newKey, models, defaultModel, _, _, _ ->
+                            settings.saveAsrApiProfile(
+                                name = name,
+                                baseUrl = baseUrl,
+                                newApiKey = newKey,
+                                models = models,
+                                defaultModel = defaultModel,
+                                asrModel = defaultModel,
+                            )
                             onMessage("已保存 API 语音转写配置")
                             onBack()
                         },
@@ -743,23 +795,34 @@ fun ApiConfigScreen(
                     ApiProviderConfigEditor(
                         profile = settings.localAiProfile,
                         savedApiKeyProvider = settings::localAiApiKey,
-                        namePlaceholder = "例如：Claude 官方",
+                        showSmartRoutingSlots = true,
+                        namePlaceholder = "例如：硅基流动 / OpenAI / Claude 聚合网关",
                         endpointPlaceholder = "https://your-api-endpoint.com/v1",
                         defaultModelPlaceholder = "例如：gpt-5.6-sol / claude-sonnet-4-5",
-                        helperNotice = "用于手机本地直接处理 AI 项目巡检、灵感整理与消息拆解；密钥经 Android Keystore 加密保存在本机。",
-                        onSave = { name, baseUrl, newKey, models, defaultModel ->
-                            settings.saveLocalAiProfile(name, baseUrl, newKey, models, defaultModel)
-                            onMessage("已保存本地消息处理 API 模型")
+                        helperNotice = "一次填写网关与密钥，即可按任务自动分流给语音识别、日用总结与深度巡检；密钥经 Android Keystore 加密保存在本机。",
+                        onSave = { name, baseUrl, newKey, models, defaultModel, asrModel, summaryModel, smartRouting ->
+                            settings.saveLocalAiProfile(
+                                name = name,
+                                baseUrl = baseUrl,
+                                newApiKey = newKey,
+                                models = models,
+                                defaultModel = defaultModel,
+                                asrModel = asrModel,
+                                summaryModel = summaryModel,
+                                smartRouting = smartRouting,
+                            )
+                            onMessage("已保存 API 与智能分流配置")
                             onBack()
                         },
                         onClear = {
                             settings.clearLocalAiProfile()
-                            onMessage("已清空本地消息处理 API 模型")
+                            onMessage("已清空本地 API 配置")
                         },
                         onMessage = onMessage,
                     )
                 }
             }
+        }
         }
     }
 }
@@ -768,11 +831,21 @@ fun ApiConfigScreen(
 private fun ApiProviderConfigEditor(
     profile: DeviceApiProfile,
     savedApiKeyProvider: () -> String?,
+    showSmartRoutingSlots: Boolean,
     namePlaceholder: String,
     endpointPlaceholder: String,
     defaultModelPlaceholder: String,
     helperNotice: String,
-    onSave: (name: String, baseUrl: String, newApiKey: String?, models: List<String>, defaultModel: String) -> Unit,
+    onSave: (
+        name: String,
+        baseUrl: String,
+        newApiKey: String?,
+        models: List<String>,
+        defaultModel: String,
+        asrModel: String,
+        summaryModel: String,
+        smartRouting: Boolean,
+    ) -> Unit,
     onClear: () -> Unit,
     onMessage: (String) -> Unit,
 ) {
@@ -784,12 +857,18 @@ private fun ApiProviderConfigEditor(
     var baseUrl by rememberSaveable(profile.baseUrl) { mutableStateOf(profile.baseUrl) }
     var models by remember(profile.models) { mutableStateOf(profile.models) }
     var defaultModel by rememberSaveable(profile.defaultModel) { mutableStateOf(profile.defaultModel) }
+    var asrModel by rememberSaveable(profile.asrModel) { mutableStateOf(profile.asrModel) }
+    var summaryModel by rememberSaveable(profile.summaryModel) { mutableStateOf(profile.summaryModel) }
+    var smartRouting by rememberSaveable(profile.smartRouting) { mutableStateOf(profile.smartRouting) }
+
+    // Active target slot when user taps a model chip from `模型列表`: "default" | "asr" | "summary"
+    var activeSlot by remember { mutableStateOf("default") }
 
     var showManualAdd by remember { mutableStateOf(false) }
     var manualModelInput by remember { mutableStateOf("") }
     var testingSpeed by remember { mutableStateOf(false) }
-    var latencyText by remember { mutableStateOf<String?>(null) }
-    var latencyOk by remember { mutableStateOf(true) }
+    var probeStatusText by remember { mutableStateOf<String?>(null) }
+    var probeOk by remember { mutableStateOf(true) }
     var fetchingModels by remember { mutableStateOf(false) }
     var inlineError by remember { mutableStateOf<String?>(null) }
 
@@ -812,7 +891,7 @@ private fun ApiProviderConfigEditor(
 
         Spacer(Modifier.height(12.dp))
 
-        // 3. API 请求地址 * + 测速
+        // 3. API 请求地址 * + 测速 (Always responsive with spinner, inline result right below, and top toast!)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
@@ -821,46 +900,72 @@ private fun ApiProviderConfigEditor(
                 Text("API 请求地址", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c.inkSecondary)
                 Text(" *", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c.danger)
             }
-            latencyText?.let { l ->
-                Text(
-                    text = l,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (latencyOk) c.success else c.danger,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(c.surfaceMuted)
-                    .clickable(enabled = !testingSpeed && baseUrl.isNotBlank(), role = Role.Button) {
+                    .background(if (testingSpeed) c.accentSoft else c.surfaceMuted)
+                    .border(1.2.dp, if (testingSpeed) c.accent else c.hairline, RoundedCornerShape(999.dp))
+                    .clickable(enabled = !testingSpeed, role = Role.Button) {
+                        val trimmedUrl = baseUrl.trim()
+                        if (trimmedUrl.isEmpty()) {
+                            probeOk = false
+                            probeStatusText = "请先填写 API 请求地址（例如 https://your-api-endpoint.com/v1）"
+                            onMessage("请先填写 API 请求地址")
+                            return@clickable
+                        }
                         testingSpeed = true
-                        latencyText = null
+                        probeOk = true
+                        probeStatusText = "正在向接口发起测速请求…"
                         inlineError = null
                         scope.launch {
-                            runCatching { DeviceAiClient.probeLatencyMs(baseUrl, effectiveApiKey()) }
-                                .onSuccess { ms ->
-                                    latencyOk = true
-                                    latencyText = "${ms} ms"
+                            runCatching { DeviceAiClient.probeLatency(trimmedUrl, effectiveApiKey()) }
+                                .onSuccess { res ->
+                                    probeOk = true
+                                    probeStatusText = res.statusSummary
+                                    onMessage("测速完成：${res.statusSummary}")
                                 }
                                 .onFailure { err ->
-                                    latencyOk = false
-                                    latencyText = "连接异常"
-                                    inlineError = err.message
+                                    probeOk = false
+                                    val detail = err.message?.takeIf { it.isNotBlank() } ?: "无法连接，请检查地址与网络"
+                                    probeStatusText = detail
+                                    onMessage("测速失败：$detail")
                                 }
                             testingSpeed = false
                         }
                     }
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                    .padding(horizontal = 11.dp, vertical = 5.dp),
             ) {
-                Icon(Icons.Outlined.Speed, contentDescription = null, tint = c.accent, modifier = Modifier.size(13.5.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(if (testingSpeed) "测速中…" else "测速", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c.accent)
+                if (testingSpeed) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, color = c.accent, modifier = Modifier.size(13.dp))
+                } else {
+                    Icon(Icons.Outlined.Speed, contentDescription = null, tint = c.accent, modifier = Modifier.size(14.dp))
+                }
+                Spacer(Modifier.width(5.dp))
+                Text(if (testingSpeed) "测速中…" else "测速", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = c.accent)
             }
         }
-        InputBox(baseUrl, { baseUrl = it; latencyText = null; inlineError = null }, endpointPlaceholder, monospace = true)
+        InputBox(baseUrl, { baseUrl = it; probeStatusText = null; inlineError = null }, endpointPlaceholder, monospace = true)
+
+        // Immediate, always-visible latency / connection result directly beneath the URL field
+        probeStatusText?.let { status ->
+            Spacer(Modifier.height(6.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(KumepoShapes.chip)
+                    .background(if (probeOk) c.successSoft else c.dangerSoft)
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+            ) {
+                Text(
+                    text = if (testingSpeed) status else if (probeOk) "✓ $status" else "✕ $status",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (probeOk) c.success else c.danger,
+                )
+            }
+        }
 
         Spacer(Modifier.height(14.dp))
 
@@ -881,6 +986,7 @@ private fun ApiProviderConfigEditor(
                         val key = effectiveApiKey()
                         if (baseUrl.isBlank() || key.isBlank()) {
                             inlineError = "请先填写 API Key 和 API 请求地址"
+                            onMessage("请先填写 API Key 和 API 请求地址")
                             return@clickable
                         }
                         fetchingModels = true
@@ -891,18 +997,37 @@ private fun ApiProviderConfigEditor(
                                     if (fetched.isEmpty()) {
                                         inlineError = "接口未返回可用模型，可点击「手动添加」"
                                     } else {
-                                        models = (fetched + models).distinct()
-                                        if (defaultModel.isBlank()) defaultModel = fetched.first()
-                                        onMessage("已获取 ${fetched.size} 个模型")
+                                        val merged = (fetched + models).distinct()
+                                        models = merged
+                                        if (defaultModel.isBlank()) {
+                                            defaultModel = fetched.firstOrNull { !ApiModelRouter.looksLikeAsrModel(it) } ?: fetched.first()
+                                        }
+                                        if (showSmartRoutingSlots && smartRouting) {
+                                            if (asrModel.isBlank()) {
+                                                ApiModelRouter.suggestAsrModel(merged)?.let { asrModel = it }
+                                            }
+                                            if (summaryModel.isBlank()) {
+                                                ApiModelRouter.suggestSummaryModel(merged)?.let { summaryModel = it }
+                                            }
+                                        }
+                                        onMessage("已获取 ${fetched.size} 个模型并完成智能匹配")
                                     }
                                 }
-                                .onFailure { err -> inlineError = err.message ?: "获取模型列表失败" }
+                                .onFailure { err ->
+                                    val msg = err.message ?: "获取模型列表失败"
+                                    inlineError = msg
+                                    onMessage(msg)
+                                }
                             fetchingModels = false
                         }
                     }
                     .padding(horizontal = 9.dp, vertical = 5.dp),
             ) {
-                Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = c.inkSecondary, modifier = Modifier.size(13.5.dp))
+                if (fetchingModels) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, color = c.accent, modifier = Modifier.size(13.dp))
+                } else {
+                    Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = c.inkSecondary, modifier = Modifier.size(13.5.dp))
+                }
                 Spacer(Modifier.width(4.dp))
                 Text(if (fetchingModels) "获取中…" else "获取模型列表", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary)
             }
@@ -928,7 +1053,7 @@ private fun ApiProviderConfigEditor(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             ) {
                 Box(Modifier.weight(1f)) {
-                    InputBox(manualModelInput, { manualModelInput = it }, "输入模型 ID（如 gpt-5.6-sol）", monospace = true)
+                    InputBox(manualModelInput, { manualModelInput = it }, "输入模型 ID（如 gpt-5.6-sol / whisper-1）", monospace = true)
                 }
                 KumepoButton(
                     text = "添加",
@@ -939,7 +1064,11 @@ private fun ApiProviderConfigEditor(
                         val id = manualModelInput.trim()
                         if (id.isNotEmpty()) {
                             models = (listOf(id) + models).distinct()
-                            if (defaultModel.isBlank()) defaultModel = id
+                            when {
+                                showSmartRoutingSlots && activeSlot == "asr" -> asrModel = id
+                                showSmartRoutingSlots && activeSlot == "summary" -> summaryModel = id
+                                defaultModel.isBlank() -> defaultModel = id
+                            }
                             manualModelInput = ""
                             showManualAdd = false
                         }
@@ -949,6 +1078,19 @@ private fun ApiProviderConfigEditor(
         }
 
         if (models.isNotEmpty()) {
+            if (showSmartRoutingSlots) {
+                val targetName = when (activeSlot) {
+                    "asr" -> "语音识别模型"
+                    "summary" -> "日用总结模型"
+                    else -> "默认主力模型"
+                }
+                Text(
+                    "点击下方模型可快速填入当前选中的「$targetName」：",
+                    fontSize = 11.5.sp,
+                    color = c.inkTertiary,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
@@ -956,22 +1098,34 @@ private fun ApiProviderConfigEditor(
                     .horizontalScroll(rememberScrollState())
                     .padding(bottom = 10.dp),
             ) {
-                models.take(30).forEach { mId ->
-                    val isDef = mId == defaultModel
+                models.take(40).forEach { mId ->
+                    val isAssigned = mId == defaultModel || (showSmartRoutingSlots && (mId == asrModel || mId == summaryModel))
+                    val prefix = when {
+                        showSmartRoutingSlots && ApiModelRouter.looksLikeAsrModel(mId) -> "🎙 "
+                        showSmartRoutingSlots && ApiModelRouter.looksLikeSummaryModel(mId) -> "✨ "
+                        else -> ""
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (isDef) c.accentSoft else c.surfaceMuted)
-                            .border(1.2.dp, if (isDef) c.accent else c.hairline, RoundedCornerShape(999.dp))
-                            .clickable(role = Role.Button) { defaultModel = mId }
+                            .background(if (isAssigned) c.accentSoft else c.surfaceMuted)
+                            .border(1.2.dp, if (isAssigned) c.accent else c.hairline, RoundedCornerShape(999.dp))
+                            .clickable(role = Role.Button) {
+                                when {
+                                    !showSmartRoutingSlots -> defaultModel = mId
+                                    activeSlot == "asr" -> asrModel = mId
+                                    activeSlot == "summary" -> summaryModel = mId
+                                    else -> defaultModel = mId
+                                }
+                            }
                             .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
                     ) {
                         Text(
-                            text = mId,
+                            text = "$prefix$mId",
                             fontSize = 12.sp,
-                            fontWeight = if (isDef) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isDef) c.accent else c.inkPrimary,
+                            fontWeight = if (isAssigned) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isAssigned) c.accent else c.inkPrimary,
                             maxLines = 1,
                         )
                         Spacer(Modifier.width(4.dp))
@@ -984,6 +1138,8 @@ private fun ApiProviderConfigEditor(
                                 .clickable {
                                     models = models.filterNot { it == mId }
                                     if (defaultModel == mId) defaultModel = models.firstOrNull().orEmpty()
+                                    if (asrModel == mId) asrModel = ""
+                                    if (summaryModel == mId) summaryModel = ""
                                 },
                         )
                     }
@@ -994,9 +1150,91 @@ private fun ApiProviderConfigEditor(
             Spacer(Modifier.height(10.dp))
         }
 
-        // 5. 默认模型
-        FieldLabel("默认模型")
-        InputBox(defaultModel, { defaultModel = it }, defaultModelPlaceholder, monospace = true)
+        // 5. 模型槽位 & 智能分流调度
+        if (showSmartRoutingSlots) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(KumepoShapes.control)
+                    .background(c.surfaceMuted)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Icon(Icons.Outlined.AutoAwesome, null, tint = c.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("智能分流调度", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary)
+                    Text("按场景自动分配语音识别、日用总结与主力模型，失败时自动安全降级", fontSize = 11.5.sp, color = c.inkTertiary)
+                }
+                Switch(checked = smartRouting, onCheckedChange = { smartRouting = it })
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            ModelSlotField(
+                label = "默认主力模型（深度巡检 / 兜底）",
+                icon = Icons.Outlined.AutoAwesome,
+                selected = activeSlot == "default",
+                value = defaultModel,
+                placeholder = defaultModelPlaceholder,
+                onFocusSlot = { activeSlot = "default" },
+                onChange = { defaultModel = it },
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            ModelSlotField(
+                label = "语音识别模型（录音自动转写专用，可选）",
+                icon = Icons.Outlined.Mic,
+                selected = activeSlot == "asr",
+                value = asrModel,
+                placeholder = "例如：whisper-1 / FunAudioLLM/SenseVoiceSmall",
+                onFocusSlot = { activeSlot = "asr" },
+                onChange = { asrModel = it },
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            ModelSlotField(
+                label = "日用总结模型（任务分类 / 日报总结专用，可选）",
+                icon = Icons.Outlined.Summarize,
+                selected = activeSlot == "summary",
+                value = summaryModel,
+                placeholder = "例如：gpt-4o-mini / deepseek-chat / claude-haiku",
+                onFocusSlot = { activeSlot = "summary" },
+                onChange = { summaryModel = it },
+            )
+
+            // Live Smart Routing Preview Card
+            Spacer(Modifier.height(12.dp))
+            val previewAsr = asrModel.ifBlank { if (smartRouting) ApiModelRouter.suggestAsrModel(models) ?: "未指定（走独立语音或系统听写）" else "关闭分流" }
+            val previewSummary = summaryModel.ifBlank {
+                if (smartRouting) ApiModelRouter.suggestSummaryModel(models) ?: defaultModel.ifBlank { "未指定" } else defaultModel.ifBlank { "未指定" }
+            }
+            val previewDeep = defaultModel.ifBlank { summaryModel.ifBlank { "未指定" } }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(KumepoShapes.chip)
+                    .background(c.accentSoft.copy(alpha = 0.5f))
+                    .border(1.dp, c.accentSoftLip, KumepoShapes.chip)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    if (smartRouting) "当前智能分流策略预览" else "当前策略（固定默认模型）",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = c.accent,
+                )
+                Text("• 语音转写 → $previewAsr", fontSize = 12.sp, color = c.inkSecondary)
+                Text("• 日用总结 / 自动分类 → $previewSummary", fontSize = 12.sp, color = c.inkSecondary)
+                Text("• 复杂项目深度巡检 → $previewDeep", fontSize = 12.sp, color = c.inkSecondary)
+            }
+        } else {
+            FieldLabel("默认转写模型")
+            InputBox(defaultModel, { defaultModel = it }, defaultModelPlaceholder, monospace = true)
+        }
 
         inlineError?.let { err ->
             Spacer(Modifier.height(8.dp))
@@ -1013,8 +1251,9 @@ private fun ApiProviderConfigEditor(
                     compact = true,
                     modifier = Modifier.weight(0.65f),
                     onClick = {
-                        name = ""; apiKeyInput = ""; baseUrl = ""; models = emptyList(); defaultModel = ""
-                        latencyText = null; inlineError = null
+                        name = ""; apiKeyInput = ""; baseUrl = ""; models = emptyList()
+                        defaultModel = ""; asrModel = ""; summaryModel = ""
+                        probeStatusText = null; inlineError = null
                         onClear()
                     },
                 )
@@ -1038,12 +1277,14 @@ private fun ApiProviderConfigEditor(
                         inlineError = "请填写 API Key"
                         return@KumepoButton
                     }
-                    val chosenDefault = defaultModel.trim().ifBlank { models.firstOrNull().orEmpty() }
-                    if (chosenDefault.isBlank()) {
-                        inlineError = "请填写或选择一个默认模型"
+                    val chosenDefault = defaultModel.trim().ifBlank { summaryModel.trim().ifBlank { models.firstOrNull().orEmpty() } }
+                    if (chosenDefault.isBlank() && asrModel.trim().isBlank()) {
+                        inlineError = "请至少填写或选择一个模型"
                         return@KumepoButton
                     }
-                    val mergedModels = (models + chosenDefault).distinct()
+                    val mergedModels = (models + listOf(chosenDefault, asrModel.trim(), summaryModel.trim()))
+                        .filter { it.isNotBlank() }
+                        .distinct()
                     models = mergedModels
                     defaultModel = chosenDefault
                     inlineError = null
@@ -1053,6 +1294,9 @@ private fun ApiProviderConfigEditor(
                         apiKeyInput.trim().takeIf { it.isNotEmpty() },
                         mergedModels,
                         chosenDefault,
+                        asrModel.trim(),
+                        summaryModel.trim(),
+                        smartRouting,
                     )
                     apiKeyInput = ""
                 },
@@ -1061,6 +1305,47 @@ private fun ApiProviderConfigEditor(
 
         Spacer(Modifier.height(8.dp))
         Text(helperNotice, fontSize = 11.5.sp, lineHeight = 16.sp, color = c.inkTertiary)
+    }
+}
+
+@Composable
+private fun ModelSlotField(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    value: String,
+    placeholder: String,
+    onFocusSlot: () -> Unit,
+    onChange: (String) -> Unit,
+) {
+    val c = LocalKumepoColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(KumepoShapes.control)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) c.accent else c.hairline,
+                shape = KumepoShapes.control,
+            )
+            .clickable { onFocusSlot() }
+            .padding(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+            Icon(icon, null, tint = if (selected) c.accent else c.inkTertiary, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = label,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (selected) c.accent else c.inkSecondary,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
+                Text("点选上方模型填入", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = c.accent)
+            }
+        }
+        InputBox(value, { onFocusSlot(); onChange(it) }, placeholder, monospace = true)
     }
 }
 

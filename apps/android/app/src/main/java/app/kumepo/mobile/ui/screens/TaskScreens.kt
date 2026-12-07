@@ -1,8 +1,10 @@
 package app.kumepo.mobile.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,16 +25,29 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Summarize
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -44,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,19 +67,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kumepo.mobile.data.AppSettings
+import app.kumepo.mobile.data.DeviceAiClient
 import app.kumepo.mobile.data.LocalCaptureItem
 import app.kumepo.mobile.data.LocalProject
 import app.kumepo.mobile.data.LocalTask
 import app.kumepo.mobile.data.RelayClient
+import app.kumepo.mobile.data.TodoExporter
 import app.kumepo.mobile.ui.Dates
 import app.kumepo.mobile.ui.KumepoStore
+import app.kumepo.mobile.ui.components.DispatchProjectOption
 import app.kumepo.mobile.ui.components.EmptyState
 import app.kumepo.mobile.ui.components.FlippableInspirationCard
 import app.kumepo.mobile.ui.components.FlippableTaskCard
@@ -78,11 +102,12 @@ import app.kumepo.mobile.ui.theme.KumepoUnitBanner
 import app.kumepo.mobile.ui.theme.LocalKumepoColors
 import app.kumepo.mobile.ui.theme.SegmentedControl
 import app.kumepo.mobile.ui.theme.SmoothLoadingBar
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-private const val UNASSIGNED_PROJECT_ID = "__unassigned__"
+const val UNASSIGNED_PROJECT_ID = "__unassigned__"
 
 data class UnifiedProject(
     val id: String,
@@ -93,20 +118,22 @@ data class UnifiedProject(
     val localProject: LocalProject?,
 )
 
-private fun sortTasks(list: List<LocalTask>): List<LocalTask> {
+fun sortPlanTasks(list: List<LocalTask>): List<LocalTask> {
     val statusRank = mapOf("ai_suggested" to 0, "in_progress" to 1, "open" to 2, "done" to 3)
-    val prioRank = mapOf("urgent" to 0, "high" to 0, "medium" to 1, "low" to 2, "none" to 3)
+    val prioRank = mapOf("urgent" to 0, "high" to 1, "medium" to 2, "low" to 3, "none" to 4)
+    val catRank = mapOf("bug" to 0, "requirement" to 1, "todo" to 2)
     return list.sortedWith(
         compareBy<LocalTask>(
             { statusRank[it.status] ?: 2 },
             { if (Dates.isOverdue(it)) 0 else 1 },
-            { prioRank[it.priority] ?: 3 },
+            { prioRank[it.priority] ?: 4 },
+            { catRank[it.category] ?: 2 },
             { it.allDayDate ?: "9999" },
         ).thenByDescending { it.updatedAt },
     )
 }
 
-private fun mergeProjects(
+fun mergeUnifiedProjects(
     localProjects: List<LocalProject>,
     remoteProjects: List<RelayClient.Project>,
 ): List<UnifiedProject> {
@@ -146,12 +173,19 @@ private fun mergeProjects(
     return out
 }
 
+fun retentionLabel(days: Int): String = when (days) {
+    1 -> "1天后自动删"
+    7 -> "7天后自动删"
+    30 -> "30天后自动删"
+    else -> "仅手动删除"
+}
+
 /**
- * Clean, card-first Plan Screen supporting two user-chosen workflows (selectable at onboarding & in Settings):
- *  1. Project-First Mode (default): Horizontal Project strip + single focused Project DDL countdown & progress card +
- *     visual-status flippable cards (solid white/rose Todos, dashed apricot AI suggestions, dashed honey Inspirations,
- *     translucent faded Completed cards). Zero cluttered search/filter bars or redundant add rows.
- *  2. Time-First Mode: Minimal Today / All-Schedule switcher with the same pure color + dashed/solid/faded card feed.
+ * Clean, card-first Plan Screen:
+ *  - All project items aggregate together cleanly with a tiny Filter Badge Popover (`筛选与显示`).
+ *  - Compact Export button for one-tap PNG long-image, Excel-compatible CSV table, or AI Daily Summary.
+ *  - Roomy hint-free flippable cards, long-press Dispatch project sub-list, real Agent name,
+ *    full local & remote project deletion, and manual/scheduled completed-task cleanup.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -160,22 +194,32 @@ fun PlanScreen(
     settings: AppSettings,
     agent: AgentState,
     aiReviewBusy: Boolean,
+    activeAgentDisplayName: String?,
     onOpenTask: (LocalTask) -> Unit,
     onToggle: (LocalTask) -> Unit,
+    onDeleteTask: (LocalTask) -> Unit,
+    onClearCompleted: (List<LocalTask>) -> Unit,
     onAcceptSuggestion: (LocalTask) -> Unit,
     onDismissSuggestion: (LocalTask) -> Unit,
     onDispatchTask: (LocalTask, String?) -> Unit,
     onConvertItem: (LocalCaptureItem, String?) -> Unit,
     onDispatchItem: (LocalCaptureItem, String?) -> Unit,
+    onRetranscribeItem: (LocalCaptureItem) -> Unit,
     onDeleteItem: (LocalCaptureItem) -> Unit,
+    onDeleteProject: (UnifiedProject) -> Unit,
     onAiReviewProject: (UnifiedProject, List<LocalTask>, List<LocalCaptureItem>) -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val c = LocalKumepoColors.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val isProjectMode = settings.planViewMode != "time"
 
-    val unifiedProjects = remember(store.projects.toList(), agent.projects) {
-        mergeProjects(store.projects.toList(), agent.projects)
+    val unifiedProjects = remember(store.projects.toList(), agent.projects.toList()) {
+        mergeUnifiedProjects(store.projects.toList(), agent.projects.toList())
+    }
+    val dispatchOptions = remember(unifiedProjects) {
+        unifiedProjects.map { DispatchProjectOption(it.id, it.name, it.isRemote) }
     }
 
     val validProjectIds = remember(unifiedProjects) { unifiedProjects.map { it.id }.toSet() }
@@ -183,7 +227,6 @@ fun PlanScreen(
     val unassignedItems = store.items.filter { it.projectId.isNullOrBlank() || it.projectId !in validProjectIds }
     val showUnassignedTab = unassignedTasks.isNotEmpty() || unassignedItems.isNotEmpty() || unifiedProjects.isEmpty()
 
-    // Ensure selected project stays valid
     val activeProjectId = remember(settings.selectedPlanProjectId, unifiedProjects, showUnassignedTab) {
         val saved = settings.selectedPlanProjectId
         when {
@@ -199,20 +242,29 @@ fun PlanScreen(
         }
     }
 
+    // Automatically purge expired completed tasks if scheduled cleanup is enabled
+    LaunchedEffect(settings.completedAutoDeleteDays) {
+        val purged = store.purgeExpiredCompletedTasks(settings.completedAutoDeleteDays)
+        if (purged > 0) {
+            onMessage("已按定时规则自动清理 $purged 条已完成任务")
+        }
+    }
+
     val activeProject = unifiedProjects.firstOrNull { it.id == activeProjectId }
     var timeSubTab by rememberSaveable { mutableStateOf("today") }
-    var showDone by rememberSaveable { mutableStateOf(true) }
+    var showDoneExpanded by rememberSaveable { mutableStateOf(true) }
 
-    // Project create / edit / DDL sheet state
     var showCreateProjectSheet by remember { mutableStateOf(false) }
-    var editingDdlProject by remember { mutableStateOf<UnifiedProject?>(null) }
+    var editingProject by remember { mutableStateOf<UnifiedProject?>(null) }
+    var showFilterMenu by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
+    var showRetentionDialog by remember { mutableStateOf(false) }
 
-    // Optional automatic real AI project review when switching to a project while connected to Cloud or Local API AI
     val hasAiCapability = (settings.isConnected && agent.providers.isNotEmpty()) || settings.isLocalAiConfigured
     var autoReviewedIds by remember { mutableStateOf(setOf<String>()) }
-    LaunchedEffect(activeProject?.id, hasAiCapability, settings.aiAutoReviewOnOpen) {
+    LaunchedEffect(activeProject?.id, hasAiCapability, settings.aiAutoReviewOnOpen, settings.filterShowAiSuggestions) {
         val proj = activeProject ?: return@LaunchedEffect
-        if (!isProjectMode || !settings.aiAutoReviewOnOpen || !hasAiCapability) return@LaunchedEffect
+        if (!isProjectMode || !settings.aiAutoReviewOnOpen || !settings.filterShowAiSuggestions || !hasAiCapability) return@LaunchedEffect
         if (aiReviewBusy || proj.id in autoReviewedIds) return@LaunchedEffect
         val projTasks = store.tasks.filter { it.projectId == proj.id }
         val projItems = store.items.filter { it.projectId == proj.id }
@@ -221,46 +273,65 @@ fun PlanScreen(
         onAiReviewProject(proj, projTasks, projItems)
     }
 
-    // Filter tasks & inspirations for the active mode
+    // Raw tasks & inspirations for active scope
     val today = Dates.today()
-    val scopedTasks: List<LocalTask>
-    val scopedItems: List<LocalCaptureItem>
+    val rawScopedTasks: List<LocalTask>
+    val rawScopedItems: List<LocalCaptureItem>
     if (isProjectMode) {
         if (activeProject != null) {
-            scopedTasks = sortTasks(store.tasks.filter { it.projectId == activeProject.id })
-            scopedItems = store.items.filter { it.projectId == activeProject.id }
+            rawScopedTasks = sortPlanTasks(store.tasks.filter { it.projectId == activeProject.id })
+            rawScopedItems = store.items.filter { it.projectId == activeProject.id }
         } else {
-            scopedTasks = sortTasks(unassignedTasks)
-            scopedItems = unassignedItems
+            rawScopedTasks = sortPlanTasks(unassignedTasks)
+            rawScopedItems = unassignedItems
         }
     } else {
         if (timeSubTab == "today") {
-            scopedTasks = sortTasks(
+            rawScopedTasks = sortPlanTasks(
                 store.tasks.filter { t ->
                     val d = Dates.parse(t.allDayDate)
                     when {
                         t.status == "ai_suggested" -> true
-                        t.status == "done" -> d == today || Dates.isSameLocalDay(t.updatedAt, today)
+                        t.status == "done" -> d == today || Dates.isSameLocalDay(t.completedAt ?: t.updatedAt, today)
                         else -> d == null || !d.isAfter(today)
                     }
                 },
             )
-            scopedItems = store.items.toList()
+            rawScopedItems = store.items.toList()
         } else {
-            scopedTasks = sortTasks(store.tasks.toList())
-            scopedItems = store.items.toList()
+            rawScopedTasks = sortPlanTasks(store.tasks.toList())
+            rawScopedItems = store.items.toList()
         }
     }
 
-    val aiSuggestions = scopedTasks.filter { it.status == "ai_suggested" }
-    val activeTodos = scopedTasks.filter { it.status != "done" && it.status != "ai_suggested" }
-    val doneTodos = scopedTasks.filter { it.status == "done" }
+    // Apply compact filter popover toggles
+    fun matchesCategoryFilter(t: LocalTask): Boolean = when (t.category) {
+        "bug" -> settings.filterShowBug
+        "requirement" -> settings.filterShowRequirement
+        else -> settings.filterShowTodo
+    }
+
+    val visibleItems = if (settings.filterShowInspiration) rawScopedItems else emptyList()
+    val aiSuggestions = if (settings.filterShowAiSuggestions) {
+        rawScopedTasks.filter { it.status == "ai_suggested" && matchesCategoryFilter(it) }
+    } else {
+        emptyList()
+    }
+    val activeTodos = rawScopedTasks.filter { it.status != "done" && it.status != "ai_suggested" && matchesCategoryFilter(it) }
+    val doneTodos = if (settings.filterShowDone) {
+        rawScopedTasks.filter { it.status == "done" && matchesCategoryFilter(it) }
+    } else {
+        emptyList()
+    }
+
+    val totalActiveCount = rawScopedTasks.count { it.status != "done" && it.status != "ai_suggested" }
+    val totalDoneCount = rawScopedTasks.count { it.status == "done" }
 
     val pepoMood = when {
         aiReviewBusy -> PepoState.ORGANIZING
         agent.activeRuns > 0 -> PepoState.CODING
         agent.approvals.isNotEmpty() -> PepoState.APPROVAL
-        activeTodos.isEmpty() && doneTodos.isNotEmpty() -> PepoState.CELEBRATING
+        totalActiveCount == 0 && totalDoneCount > 0 -> PepoState.CELEBRATING
         else -> PepoState.IDLE
     }
 
@@ -275,10 +346,19 @@ fun PlanScreen(
         else -> "全部日程"
     }
     val bannerSubtitle = buildString {
-        append("待办 ${activeTodos.size}")
-        if (scopedItems.isNotEmpty()) append(" · 灵感 ${scopedItems.size}")
+        append("待办 $totalActiveCount")
+        if (rawScopedItems.isNotEmpty()) append(" · 灵感 ${rawScopedItems.size}")
         if (aiSuggestions.isNotEmpty()) append(" · AI建议 ${aiSuggestions.size}")
-        if (doneTodos.isNotEmpty()) append(" · 已完成 ${doneTodos.size}")
+        if (totalDoneCount > 0) append(" · 已完成 $totalDoneCount")
+    }
+
+    val ddlLabelForExport = activeProject?.deadlineDate?.let { Dates.parse(it) }?.let { d ->
+        val left = Dates.daysUntil(d)
+        when {
+            left < 0 -> "已逾期 ${-left} 天"
+            left == 0L -> "今天截止"
+            else -> "DDL 剩 $left 天 (${d.monthValue}/${d.dayOfMonth})"
+        }
     }
 
     LazyColumn(
@@ -287,97 +367,181 @@ fun PlanScreen(
             .background(c.canvas),
         contentPadding = ContentPadding,
     ) {
-        // 1. Top Coral Banner with frameless Pepo V2 + embedded compact Project DDL / Progress / AI bar
+        // 1. Top Coral Banner with Pepo V2 + Compact DDL / Progress / AI bar (tapping title edits/deletes project!)
         item(key = "plan_banner") {
             KumepoUnitBanner(
                 eyebrow = bannerEyebrow,
                 title = bannerTitle,
                 subtitle = bannerSubtitle,
                 trailingContent = {
-                    PepoMascot(state = pepoMood, size = 62.dp, frameless = true)
+                    PepoMascot(state = pepoMood, size = 60.dp, frameless = true)
                 },
                 bottomContent = if (isProjectMode && activeProject != null) {
                     {
                         BannerCompactDdlStrip(
                             project = activeProject,
-                            totalTasks = activeTodos.size + doneTodos.size,
-                            doneTasks = doneTodos.size,
+                            totalTasks = totalActiveCount + totalDoneCount,
+                            doneTasks = totalDoneCount,
                             aiConnected = hasAiCapability,
                             aiReviewBusy = aiReviewBusy,
-                            onEditDdl = { editingDdlProject = activeProject },
-                            onTriggerAiReview = { onAiReviewProject(activeProject, scopedTasks, scopedItems) },
+                            onEditProject = { editingProject = activeProject },
+                            onTriggerAiReview = { onAiReviewProject(activeProject, rawScopedTasks, rawScopedItems) },
                         )
                     }
                 } else {
                     null
                 },
-                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+                modifier = Modifier
+                    .padding(top = 4.dp, bottom = 10.dp)
+                    .then(
+                        if (isProjectMode && activeProject != null) {
+                            Modifier.clickable { editingProject = activeProject }
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
         }
 
-        // Smooth slim progress shimmer when AI Project Review is running
         item(key = "ai_review_loader") {
             SmoothLoadingBar(visible = aiReviewBusy, modifier = Modifier.padding(bottom = 6.dp))
         }
 
-        // 2. Mode-specific navigation strip (compact Project pills OR 2-tab Time toggle)
-        if (isProjectMode) {
-            item(key = "project_strip") {
-                ProjectStrip(
-                    projects = unifiedProjects,
-                    selectedId = activeProjectId,
-                    showUnassigned = showUnassignedTab,
-                    unassignedCount = unassignedTasks.count { it.status != "done" } + unassignedItems.size,
-                    tasksByProject = store.tasks.groupBy { it.projectId },
-                    itemsByProject = store.items.groupBy { it.projectId },
-                    onSelect = { settings.updateSelectedPlanProject(it) },
-                    onCreateProject = { showCreateProjectSheet = true },
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
-            }
-        } else {
-            item(key = "time_mode_switch") {
-                SegmentedControl(
-                    options = listOf("today" to "今天", "all" to "全部日程"),
-                    selected = timeSubTab,
-                    onSelect = { timeSubTab = it },
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
+        // 2. Compact Project Strip / Time Switcher + Tiny Filter Badge Popover + One-Tap Export Icon
+        item(key = "nav_and_tools") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (isProjectMode) {
+                        ProjectStrip(
+                            projects = unifiedProjects,
+                            selectedId = activeProjectId,
+                            showUnassigned = showUnassignedTab,
+                            unassignedCount = unassignedTasks.count { it.status != "done" } + unassignedItems.size,
+                            tasksByProject = store.tasks.groupBy { it.projectId },
+                            itemsByProject = store.items.groupBy { it.projectId },
+                            onSelect = { settings.updateSelectedPlanProject(it) },
+                            onLongPressProject = { editingProject = it },
+                            onCreateProject = { showCreateProjectSheet = true },
+                        )
+                    } else {
+                        SegmentedControl(
+                            options = listOf("today" to "今天", "all" to "全部日程"),
+                            selected = timeSubTab,
+                            onSelect = { timeSubTab = it },
+                        )
+                    }
+                }
+
+                // Compact Filter Badge Icon -> opens checkable Filter Popover
+                Box {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(if (settings.hasActivePlanFilter) c.accentSoft else c.surface)
+                            .border(
+                                width = if (settings.hasActivePlanFilter) 1.6.dp else 1.2.dp,
+                                color = if (settings.hasActivePlanFilter) c.accent else c.hairline,
+                                shape = CircleShape,
+                            )
+                            .clickable(role = Role.Button) { showFilterMenu = true },
+                    ) {
+                        Icon(
+                            Icons.Outlined.Tune,
+                            contentDescription = "筛选显示卡片",
+                            tint = if (settings.hasActivePlanFilter) c.accent else c.inkSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        if (settings.hasActivePlanFilter) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 6.dp, end = 6.dp)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(c.accent),
+                            )
+                        }
+                    }
+
+                    FilterDisplayPopover(
+                        expanded = showFilterMenu,
+                        settings = settings,
+                        onDismiss = { showFilterMenu = false },
+                    )
+                }
+
+                // Compact One-Tap Export Icon (PNG Long Image / CSV Table / Daily Summary)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(c.surface)
+                        .border(1.2.dp, c.hairline, CircleShape)
+                        .clickable(role = Role.Button) { showExportSheet = true },
+                ) {
+                    Icon(
+                        Icons.Outlined.IosShare,
+                        contentDescription = "一键导出 Todo",
+                        tint = c.inkSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
 
-        // 3. Pure Card Stream — Inspiration cards pinned AT THE VERY TOP for instant swipe/one-tap triage!
-        if (aiSuggestions.isEmpty() && activeTodos.isEmpty() && scopedItems.isEmpty() && doneTodos.isEmpty()) {
+        // 3. Pure Card Stream
+        if (aiSuggestions.isEmpty() && activeTodos.isEmpty() && visibleItems.isEmpty() && doneTodos.isEmpty()) {
             item(key = "empty_plan") {
                 EmptyState(
-                    title = if (isProjectMode) "这个项目还没有卡片" else "今天暂时空空如也",
-                    message = "按住或轻点右下角「+」，把待办、录音或灵感卡片装进这里",
+                    title = if (settings.hasActivePlanFilter) "当前筛选条件下没有卡片" else if (isProjectMode) "这个项目还没有卡片" else "今天暂时空空如也",
+                    message = if (settings.hasActivePlanFilter) "点击上方筛选角标勾选更多卡片类型，或一键恢复全部显示" else "按住或轻点右下角「+」，把待办、需求、Bug 或语音灵感装进这里",
                     state = PepoState.IDLE,
+                    actionLabel = if (settings.hasActivePlanFilter) "恢复全部显示" else null,
+                    onAction = if (settings.hasActivePlanFilter) {
+                        { settings.resetPlanFilters() }
+                    } else {
+                        null
+                    },
                     modifier = Modifier.padding(top = 18.dp),
                 )
             }
         } else {
-            // 3a. Pinned Top: Dashed Honey-Yellow Inspiration Cards (swipe right -> Todo, swipe left -> Strike, or 1-tap!)
-            items(scopedItems.size, key = { idx -> "insp_${scopedItems[idx].id}" }) { idx ->
-                val item = scopedItems[idx]
+            // 3a. Pinned Top: Honey-Yellow Dashed Inspiration Cards
+            items(visibleItems.size, key = { idx -> "insp_${visibleItems[idx].id}" }) { idx ->
+                val item = visibleItems[idx]
                 FlippableInspirationCard(
                     item = item,
+                    dispatchProjects = dispatchOptions,
+                    defaultProjectId = activeProject?.id ?: settings.lastProjectId,
+                    agentDisplayName = activeAgentDisplayName,
                     onConvertToTodo = { onConvertItem(item, activeProject?.id) },
-                    onDispatchIdea = { onDispatchItem(item, activeProject?.id) },
+                    onDispatchIdea = { projId -> onDispatchItem(item, projId ?: activeProject?.id) },
+                    onRetranscribe = { onRetranscribeItem(item) },
                     onDelete = { onDeleteItem(item) },
-                    modifier = Modifier.padding(bottom = 11.dp),
+                    onMessage = onMessage,
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
 
-            // 3b. AI Suggested Cards (warm apricot + dashed coral border)
+            // 3b. AI Suggested Cards
             cardSection(
                 key = "ai_sug",
                 tasks = aiSuggestions,
-                remoteProjects = agent.projects,
+                dispatchProjects = dispatchOptions,
                 defaultProjectId = activeProject?.id ?: settings.lastProjectId,
-                isConnected = settings.isConnected,
+                agentDisplayName = activeAgentDisplayName,
                 showDate = !isProjectMode,
                 onToggle = onToggle,
+                onDeleteTask = onDeleteTask,
                 onAcceptSuggestion = onAcceptSuggestion,
                 onDismissSuggestion = onDismissSuggestion,
                 onUpdateDescription = { t, desc -> store.updateTask(t.copy(description = desc)) },
@@ -385,15 +549,16 @@ fun PlanScreen(
                 onDispatch = onDispatchTask,
             )
 
-            // 3c. Active Solid Todo Cards (rose-coral urgent/overdue, pure white normal)
+            // 3c. Active Solid Project Cards (Todo + Requirement + Bug unified together!)
             cardSection(
                 key = "active",
                 tasks = activeTodos,
-                remoteProjects = agent.projects,
+                dispatchProjects = dispatchOptions,
                 defaultProjectId = activeProject?.id ?: settings.lastProjectId,
-                isConnected = settings.isConnected,
+                agentDisplayName = activeAgentDisplayName,
                 showDate = !isProjectMode,
                 onToggle = onToggle,
+                onDeleteTask = onDeleteTask,
                 onAcceptSuggestion = onAcceptSuggestion,
                 onDismissSuggestion = onDismissSuggestion,
                 onUpdateDescription = { t, desc -> store.updateTask(t.copy(description = desc)) },
@@ -401,41 +566,83 @@ fun PlanScreen(
                 onDispatch = onDispatchTask,
             )
 
-            // 3d. Translucent Faded Completed Cards (collapsible quietly below)
+            // 3d. Completed Cards Section with Manual Clear + Scheduled Auto-Delete Picker
             if (doneTodos.isNotEmpty()) {
                 item(key = "done_toggle") {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(KumepoShapes.chip)
-                            .clickable { showDone = !showDone }
-                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                            .padding(top = 4.dp, bottom = 8.dp),
                     ) {
-                        Text(
-                            "已完成 · ${doneTodos.size}",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = c.inkTertiary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            if (showDone) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                            contentDescription = if (showDone) "收起已完成" else "展开已完成",
-                            tint = c.inkTertiary,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(KumepoShapes.chip)
+                                .clickable { showDoneExpanded = !showDoneExpanded }
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                "已完成 · ${doneTodos.size}",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = c.inkTertiary,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                if (showDoneExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                contentDescription = if (showDoneExpanded) "收起已完成" else "展开已完成",
+                                tint = c.inkTertiary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+
+                        // Scheduled auto-delete policy badge
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(c.surfaceMuted)
+                                .clickable(role = Role.Button) { showRetentionDialog = true }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Icon(Icons.Outlined.Schedule, null, tint = c.inkTertiary, modifier = Modifier.size(12.5.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                retentionLabel(settings.completedAutoDeleteDays),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.inkSecondary,
+                            )
+                        }
+
+                        // Manual clear all completed in scope (with Undo toast!)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(c.dangerSoft)
+                                .clickable(role = Role.Button) { onClearCompleted(doneTodos) }
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, null, tint = c.danger, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("清空", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = c.danger)
+                        }
                     }
                 }
-                if (showDone) {
+                if (showDoneExpanded) {
                     cardSection(
                         key = "done",
                         tasks = doneTodos,
-                        remoteProjects = agent.projects,
+                        dispatchProjects = dispatchOptions,
                         defaultProjectId = activeProject?.id ?: settings.lastProjectId,
-                        isConnected = settings.isConnected,
+                        agentDisplayName = activeAgentDisplayName,
                         showDate = !isProjectMode,
                         onToggle = onToggle,
+                        onDeleteTask = onDeleteTask,
                         onAcceptSuggestion = onAcceptSuggestion,
                         onDismissSuggestion = onDismissSuggestion,
                         onUpdateDescription = { t, desc -> store.updateTask(t.copy(description = desc)) },
@@ -462,11 +669,11 @@ fun PlanScreen(
         )
     }
 
-    // Edit Project Name / DDL Sheet
-    editingDdlProject?.let { proj ->
+    // Edit / Delete ANY Local or Remote Project Sheet
+    editingProject?.let { proj ->
         ProjectEditorBottomSheet(
             existing = proj,
-            onDismiss = { editingDdlProject = null },
+            onDismiss = { editingProject = null },
             onSave = { name, ddl ->
                 if (proj.isRemote) {
                     store.setProjectDeadline(proj.id, proj.name, ddl)
@@ -474,30 +681,350 @@ fun PlanScreen(
                     val base = proj.localProject ?: LocalProject(id = proj.id, name = proj.name)
                     store.updateProject(base.copy(name = name.ifBlank { proj.name }, deadlineDate = ddl?.toString()))
                 }
-                editingDdlProject = null
-                onMessage(if (ddl != null) "已设置项目 DDL：${Dates.relativeLabel(ddl)}" else "已清除项目 DDL")
+                editingProject = null
+                onMessage(if (ddl != null) "已更新项目与 DDL：${Dates.relativeLabel(ddl)}" else "已更新项目信息")
             },
-            onDelete = if (!proj.isRemote && proj.localProject != null && store.projects.size > 1) {
-                {
-                    store.deleteProject(proj.localProject)
-                    editingDdlProject = null
-                    onMessage("已删除项目（原任务已保留在未归类）")
-                }
-            } else {
-                null
+            onDelete = {
+                editingProject = null
+                onDeleteProject(proj)
             },
         )
+    }
+
+    // One-Tap Export Sheet (PNG Image / CSV Table / AI Daily Summary)
+    if (showExportSheet) {
+        val exportTasks = aiSuggestions + activeTodos + doneTodos
+        ExportTodoBottomSheet(
+            projectName = bannerTitle,
+            ddlLabel = ddlLabelForExport,
+            tasks = exportTasks,
+            inspirations = visibleItems,
+            settings = settings,
+            onDismiss = { showExportSheet = false },
+            onSavePng = {
+                scope.launch {
+                    TodoExporter.savePngToGallery(context, bannerTitle, ddlLabelForExport, exportTasks, visibleItems)
+                        .onSuccess { msg -> showExportSheet = false; onMessage(msg) }
+                        .onFailure { err -> onMessage("导出长图失败：${err.message ?: "未知错误"}") }
+                }
+            },
+            onSharePng = {
+                scope.launch {
+                    TodoExporter.createPngShareUri(context, bannerTitle, ddlLabelForExport, exportTasks, visibleItems)
+                        .onSuccess { uri ->
+                            showExportSheet = false
+                            TodoExporter.launchShareIntent(context, uri, "image/png", "分享「$bannerTitle」待办长图")
+                        }
+                        .onFailure { err -> onMessage("生成分享图失败：${err.message ?: "未知错误"}") }
+                }
+            },
+            onSaveCsv = {
+                scope.launch {
+                    TodoExporter.saveCsvToDownloads(context, bannerTitle, exportTasks, visibleItems)
+                        .onSuccess { msg -> showExportSheet = false; onMessage(msg) }
+                        .onFailure { err -> onMessage("导出表格失败：${err.message ?: "未知错误"}") }
+                }
+            },
+            onShareCsv = {
+                scope.launch {
+                    TodoExporter.createCsvShareUri(context, bannerTitle, exportTasks, visibleItems)
+                        .onSuccess { uri ->
+                            showExportSheet = false
+                            TodoExporter.launchShareIntent(context, uri, "text/csv", "分享「$bannerTitle」CSV 表格")
+                        }
+                        .onFailure { err -> onMessage("生成分享表格失败：${err.message ?: "未知错误"}") }
+                }
+            },
+            onMessage = onMessage,
+        )
+    }
+
+    // Scheduled Auto-Delete Policy Dialog for Completed Tasks
+    if (showRetentionDialog) {
+        AlertDialog(
+            onDismissRequest = { showRetentionDialog = false },
+            containerColor = c.surface,
+            title = { Text("已完成任务清理方式", fontWeight = FontWeight.Bold, color = c.inkPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "选择已完成卡片的保留周期；也可随时点击「清空」或在已完成卡片背面手动删除。",
+                        fontSize = 13.5.sp,
+                        color = c.inkSecondary,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    val opts = listOf(0 to "仅手动删除", 1 to "完成后 1 天自动删", 7 to "完成后 7 天自动删", 30 to "完成后 30 天自动删")
+                    opts.forEach { (days, label) ->
+                        val sel = settings.completedAutoDeleteDays == days
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(KumepoShapes.chip)
+                                .background(if (sel) c.accentSoft else c.surfaceMuted)
+                                .border(if (sel) 1.5.dp else 1.dp, if (sel) c.accent else c.hairline, KumepoShapes.chip)
+                                .clickable {
+                                    settings.updateCompletedAutoDeleteDays(days)
+                                    val purged = store.purgeExpiredCompletedTasks(days)
+                                    showRetentionDialog = false
+                                    onMessage(
+                                        if (purged > 0) "已设为「$label」，并清理了 $purged 条过期已完成" else "已设为「$label」",
+                                    )
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                label,
+                                fontSize = 14.sp,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                color = if (sel) c.accent else c.inkPrimary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (sel) Icon(Icons.Filled.Check, null, tint = c.accent, modifier = Modifier.size(17.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRetentionDialog = false }) { Text("关闭", color = c.accent) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FilterDisplayPopover(
+    expanded: Boolean,
+    settings: AppSettings,
+    onDismiss: () -> Unit,
+) {
+    val c = LocalKumepoColors.current
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        containerColor = c.surface,
+    ) {
+        Column(modifier = Modifier.width(226.dp).padding(vertical = 4.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            ) {
+                Text("筛选与显示", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary, modifier = Modifier.weight(1f))
+                if (settings.hasActivePlanFilter) {
+                    Text(
+                        "全选",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c.accent,
+                        modifier = Modifier.clickable { settings.resetPlanFilters() },
+                    )
+                }
+            }
+            HorizontalDivider(color = c.hairline)
+            FilterCheckRow("待办卡片", settings.filterShowTodo, settings::updateFilterShowTodo)
+            FilterCheckRow("需求卡片", settings.filterShowRequirement, settings::updateFilterShowRequirement)
+            FilterCheckRow("Bug 卡片", settings.filterShowBug, settings::updateFilterShowBug)
+            FilterCheckRow("置顶灵感卡片", settings.filterShowInspiration, settings::updateFilterShowInspiration)
+            FilterCheckRow("AI 推荐与巡检", settings.filterShowAiSuggestions, settings::updateFilterShowAiSuggestions)
+            FilterCheckRow("已完成任务", settings.filterShowDone, settings::updateFilterShowDone)
+        }
+    }
+}
+
+@Composable
+private fun FilterCheckRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val c = LocalKumepoColors.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = CheckboxDefaults.colors(
+                checkedColor = c.accent,
+                uncheckedColor = c.inkTertiary,
+                checkmarkColor = c.onAccent,
+            ),
+        )
+        Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = c.inkPrimary)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExportTodoBottomSheet(
+    projectName: String,
+    ddlLabel: String?,
+    tasks: List<LocalTask>,
+    inspirations: List<LocalCaptureItem>,
+    settings: AppSettings,
+    onDismiss: () -> Unit,
+    onSavePng: () -> Unit,
+    onSharePng: () -> Unit,
+    onSaveCsv: () -> Unit,
+    onShareCsv: () -> Unit,
+    onMessage: (String) -> Unit,
+) {
+    val c = LocalKumepoColors.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    var summaryBusy by remember { mutableStateOf(false) }
+    var summaryText by remember { mutableStateOf<String?>(null) }
+    var summaryModel by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = c.surface,
+        shape = KumepoShapes.sheet,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text("一键导出 · $projectName", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = c.inkPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "当前共 ${tasks.size} 张项目卡片" + if (inspirations.isNotEmpty()) " · ${inspirations.size} 条灵感" else "",
+                fontSize = 13.sp,
+                color = c.inkSecondary,
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            // Option 1: PNG Long Image
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(KumepoShapes.card)
+                    .background(c.canvas)
+                    .border(1.5.dp, c.hairline, KumepoShapes.card)
+                    .padding(14.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Image, null, tint = c.accent, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("导出为清单长图（PNG）", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary)
+                        Text("暖杏珊瑚卡片风格，适合直接发给团队或存相册", fontSize = 12.sp, color = c.inkTertiary)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    KumepoButton("保存到相册", variant = ButtonVariant.Secondary, compact = true, modifier = Modifier.weight(1f), onClick = onSavePng)
+                    KumepoButton("一键分享", variant = ButtonVariant.Primary, compact = true, modifier = Modifier.weight(1f), onClick = onSharePng)
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Option 2: CSV Table
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(KumepoShapes.card)
+                    .background(c.canvas)
+                    .border(1.5.dp, c.hairline, KumepoShapes.card)
+                    .padding(14.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.TableChart, null, tint = c.honey, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("导出为表格（CSV）", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary)
+                        Text("UTF-8 BOM 编码，Excel / WPS / Numbers 直接打开零乱码", fontSize = 12.sp, color = c.inkTertiary)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    KumepoButton("保存到下载", variant = ButtonVariant.Secondary, compact = true, modifier = Modifier.weight(1f), onClick = onSaveCsv)
+                    KumepoButton("分享表格", variant = ButtonVariant.Tonal, compact = true, modifier = Modifier.weight(1f), onClick = onShareCsv)
+                }
+            }
+
+            // Option 3: AI Daily Summary powered by dedicated Daily Summary model
+            if (settings.isLocalAiConfigured) {
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(KumepoShapes.card)
+                        .background(c.accentSoft.copy(alpha = 0.55f))
+                        .border(1.5.dp, c.accentSoftLip, KumepoShapes.card)
+                        .padding(14.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Summarize, null, tint = c.accent, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("AI 日用总结", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary)
+                            Text("自动分流至你配置的日用总结模型，提炼进度与优先项", fontSize = 12.sp, color = c.inkSecondary)
+                        }
+                        KumepoButton(
+                            text = if (summaryBusy) "生成中…" else "生成",
+                            variant = ButtonVariant.Primary,
+                            compact = true,
+                            enabled = !summaryBusy,
+                            onClick = {
+                                summaryBusy = true
+                                scope.launch {
+                                    runCatching {
+                                        DeviceAiClient.summarizeProjectDaily(settings, projectName, ddlLabel, tasks, inspirations)
+                                    }.onSuccess { res ->
+                                        summaryText = res.summary
+                                        summaryModel = res.modelUsed
+                                    }.onFailure { err ->
+                                        onMessage("日用总结失败：${err.message ?: "请检查 API 配置"}")
+                                    }
+                                    summaryBusy = false
+                                }
+                            },
+                        )
+                    }
+                    summaryText?.let { sum ->
+                        Spacer(Modifier.height(10.dp))
+                        Text(sum, fontSize = 13.5.sp, lineHeight = 20.sp, color = c.inkPrimary)
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("调度模型：${summaryModel.orEmpty()}", fontSize = 11.5.sp, color = c.inkTertiary, modifier = Modifier.weight(1f))
+                            KumepoButton(
+                                text = "复制总结",
+                                icon = Icons.Outlined.ContentCopy,
+                                variant = ButtonVariant.Secondary,
+                                compact = true,
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(sum))
+                                    onMessage("已复制日用总结")
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 private fun LazyListScope.cardSection(
     key: String,
     tasks: List<LocalTask>,
-    remoteProjects: List<RelayClient.Project>,
+    dispatchProjects: List<DispatchProjectOption>,
     defaultProjectId: String,
-    isConnected: Boolean,
+    agentDisplayName: String?,
     showDate: Boolean,
     onToggle: (LocalTask) -> Unit,
+    onDeleteTask: (LocalTask) -> Unit,
     onAcceptSuggestion: (LocalTask) -> Unit,
     onDismissSuggestion: (LocalTask) -> Unit,
     onUpdateDescription: (LocalTask, String) -> Unit,
@@ -508,21 +1035,23 @@ private fun LazyListScope.cardSection(
         val t = tasks[idx]
         FlippableTaskCard(
             task = t,
-            projects = remoteProjects,
+            dispatchProjects = dispatchProjects,
             defaultProjectId = defaultProjectId,
-            isConnected = isConnected,
+            agentDisplayName = agentDisplayName,
             showDate = showDate,
             onConfirmComplete = { onToggle(t) },
+            onDeleteTask = { onDeleteTask(t) },
             onAcceptSuggestion = { onAcceptSuggestion(t) },
             onDismissSuggestion = { onDismissSuggestion(t) },
             onUpdateDescription = { desc -> onUpdateDescription(t, desc) },
             onOpenEditor = { onOpen(t) },
             onDispatchToProject = { projectId -> onDispatch(t, projectId) },
-            modifier = Modifier.padding(bottom = 11.dp),
+            modifier = Modifier.padding(bottom = 12.dp),
         )
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProjectStrip(
     projects: List<UnifiedProject>,
@@ -532,10 +1061,12 @@ private fun ProjectStrip(
     tasksByProject: Map<String?, List<LocalTask>>,
     itemsByProject: Map<String?, List<LocalCaptureItem>>,
     onSelect: (String) -> Unit,
+    onLongPressProject: (UnifiedProject) -> Unit,
     onCreateProject: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalKumepoColors.current
+    val haptic = LocalHapticFeedback.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -561,7 +1092,14 @@ private fun ProjectStrip(
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (selected) c.accentSoft else c.surface)
                     .border(if (selected) 1.8.dp else 1.2.dp, if (selected) c.accent else c.hairline, RoundedCornerShape(999.dp))
-                    .clickable(role = Role.Tab) { onSelect(proj.id) }
+                    .combinedClickable(
+                        role = Role.Tab,
+                        onClick = { onSelect(proj.id) },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPressProject(proj)
+                        },
+                    )
                     .padding(horizontal = 13.dp, vertical = 9.dp),
             ) {
                 if (dotColor != null) {
@@ -616,7 +1154,6 @@ private fun ProjectStrip(
             }
         }
 
-        // Crisp flat `+ 新项目` chip
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -633,9 +1170,6 @@ private fun ProjectStrip(
     }
 }
 
-/**
- * Compact slim DDL Countdown + Progress + AI Review strip embedded directly inside the top Coral Banner.
- */
 @Composable
 private fun BannerCompactDdlStrip(
     project: UnifiedProject,
@@ -643,7 +1177,7 @@ private fun BannerCompactDdlStrip(
     doneTasks: Int,
     aiConnected: Boolean,
     aiReviewBusy: Boolean,
-    onEditDdl: () -> Unit,
+    onEditProject: () -> Unit,
     onTriggerAiReview: () -> Unit,
 ) {
     val ddl = Dates.parse(project.deadlineDate)
@@ -679,13 +1213,12 @@ private fun BannerCompactDdlStrip(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        // Compact tappable DDL pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
                 .background(ddlPillBg)
-                .clickable(role = Role.Button, onClick = onEditDdl)
+                .clickable(role = Role.Button, onClick = onEditProject)
                 .padding(horizontal = 9.dp, vertical = 4.dp),
         ) {
             Icon(Icons.Outlined.Event, contentDescription = null, tint = ddlPillFg, modifier = Modifier.size(12.dp))
@@ -693,7 +1226,6 @@ private fun BannerCompactDdlStrip(
             Text(ddlLabel, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ddlPillFg, maxLines = 1)
         }
 
-        // Slim integrated progress bar + compact ratio
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -719,7 +1251,6 @@ private fun BannerCompactDdlStrip(
             maxLines = 1,
         )
 
-        // Compact AI project review pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -754,6 +1285,7 @@ private fun ProjectEditorBottomSheet(
     var name by rememberSaveable(existing?.id) { mutableStateOf(existing?.name.orEmpty()) }
     var ddl by rememberSaveable(existing?.id) { mutableStateOf(Dates.parse(existing?.deadlineDate)) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     val today = Dates.today()
 
@@ -773,7 +1305,7 @@ private fun ProjectEditorBottomSheet(
             Text(
                 text = when {
                     existing == null -> "新建项目"
-                    existing.isRemote -> "设置项目 DDL · ${existing.name}"
+                    existing.isRemote -> "管理云端项目 · ${existing.name}"
                     else -> "编辑项目与 DDL"
                 },
                 fontSize = 19.sp,
@@ -870,7 +1402,7 @@ private fun ProjectEditorBottomSheet(
                             .clip(KumepoShapes.control)
                             .background(c.dangerSoft)
                             .border(1.5.dp, c.danger.copy(alpha = 0.35f), KumepoShapes.control)
-                            .clickable(role = Role.Button, onClick = onDelete),
+                            .clickable(role = Role.Button) { confirmDelete = true },
                     ) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除项目", tint = c.danger, modifier = Modifier.size(20.dp))
                     }
@@ -890,6 +1422,33 @@ private fun ProjectEditorBottomSheet(
                 )
             }
         }
+    }
+
+    if (confirmDelete && existing != null && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = c.surface,
+            title = { Text("删除项目「${existing.name}」？", fontWeight = FontWeight.Bold, color = c.inkPrimary) },
+            text = {
+                Text(
+                    if (existing.isRemote) {
+                        "将删除工作区中的此云端项目，该项目下已有的任务会安全保留在「未归类」中，不会丢失。"
+                    } else {
+                        "将删除此本地项目，该项目下已有的待办与灵感会安全保留在「未归类」中，不会丢失。"
+                    },
+                    fontSize = 14.sp,
+                    color = c.inkSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                    Text("确认删除", color = c.danger, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("取消", color = c.inkSecondary) }
+            },
+        )
     }
 
     if (showDatePicker) {

@@ -414,6 +414,38 @@ workspaceRoutes.post("/workspaces/:wsId/projects", async (c) => {
   );
 });
 
+workspaceRoutes.delete("/workspaces/:wsId/projects/:projectId", async (c) => {
+  const wsId = c.req.param("wsId");
+  const projectId = c.req.param("projectId");
+  const perm = await requireWorkspacePermission(c, wsId, "projects.write");
+  if (!perm.ok) return perm.response;
+
+  const existing = await c.env.DB.prepare(
+    `SELECT id FROM projects WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
+  )
+    .bind(projectId, wsId)
+    .first<{ id: string }>();
+  if (!existing) {
+    return jsonError(c, 404, "PROJECT_NOT_FOUND", "Project not found in workspace");
+  }
+
+  const now = nowIso();
+  await c.env.DB.prepare(
+    `UPDATE projects SET deleted_at = ?, updated_at = ? WHERE id = ? AND workspace_id = ?`,
+  )
+    .bind(now, now, projectId, wsId)
+    .run();
+
+  // Safely unassign tasks belonging to this project instead of destroying them
+  await c.env.DB.prepare(
+    `UPDATE tasks SET project_id = NULL, updated_at = ? WHERE workspace_id = ? AND project_id = ? AND deleted_at IS NULL`,
+  )
+    .bind(now, wsId, projectId)
+    .run();
+
+  return c.json({ deleted: true, id: projectId });
+});
+
 workspaceRoutes.post("/workspaces/:wsId/projects/:projectId/repositories", async (c) => {
   const wsId = c.req.param("wsId");
   const projectId = c.req.param("projectId");

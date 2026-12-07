@@ -39,25 +39,31 @@ class KumepoStore(private val context: Context, private val settings: AppSetting
         items.clear()
         items.addAll(db.listItems())
         ensureDefaultLocalProject()
+        purgeExpiredCompletedTasks(settings.completedAutoDeleteDays)
     }
 
     /**
-     * Ensures Project-first mode always has at least one local project when starting locally
-     * or upgrading from v2 -> v3, and gently binds orphan sample tasks to it without touching real data.
+     * Creates a friendly default local project ONLY on first initialization (never resurrects
+     * after the user explicitly deletes their projects).
      */
     private fun ensureDefaultLocalProject() {
-        if (projects.isNotEmpty()) return
+        if (projects.isNotEmpty()) {
+            settings.markDefaultProjectInitialized()
+            return
+        }
+        if (settings.hasInitializedDefaultProject) return
         val hasSampleOnly = tasks.isNotEmpty() && tasks.all { it.title.startsWith("示例") }
         val defaultProj = LocalProject(
             id = "prj_local_main",
             workspaceId = settings.workspaceId ?: "local_ws",
             name = if (hasSampleOnly || tasks.isEmpty()) "示例 · Kumepo 迭代" else "默认项目",
-            description = if (hasSampleOnly || tasks.isEmpty()) "本地示例项目，可随时修改名称或 DDL" else "",
+            description = if (hasSampleOnly || tasks.isEmpty()) "本地示例项目，可随时修改名称或删除" else "",
             deadlineDate = Dates.today().plusDays(5).toString(),
             sortOrder = 0,
         )
         db.upsertProject(defaultProj)
         projects.add(defaultProj)
+        settings.markDefaultProjectInitialized()
         // Bind orphan tasks/items cleanly on first v2 -> v3 upgrade so Project-first mode is never stranded empty
         tasks.toList().filter { it.projectId.isNullOrBlank() }.forEach { t ->
             val bound = t.copy(projectId = defaultProj.id)
@@ -118,13 +124,18 @@ class KumepoStore(private val context: Context, private val settings: AppSetting
     }
 
     fun deleteProject(project: LocalProject) {
-        db.deleteProject(project.id)
-        projects.removeAll { it.id == project.id }
+        deleteProjectById(project.id)
+    }
+
+    fun deleteProjectById(projectId: String) {
+        db.deleteProject(projectId)
+        projects.removeAll { it.id == projectId }
+        settings.markDefaultProjectInitialized()
         // Keep tasks safe as unassigned instead of destroying user tasks
-        tasks.toList().filter { it.projectId == project.id }.forEach { t ->
+        tasks.toList().filter { it.projectId == projectId }.forEach { t ->
             updateTask(t.copy(projectId = null))
         }
-        items.toList().filter { it.projectId == project.id }.forEach { item ->
+        items.toList().filter { it.projectId == projectId }.forEach { item ->
             saveItem(item.copy(projectId = null))
         }
     }
@@ -136,16 +147,20 @@ class KumepoStore(private val context: Context, private val settings: AppSetting
         description: String = "",
         projectId: String? = null,
         status: String = "open",
+        category: String = "todo",
     ): LocalTask {
+        val cleanCat = if (category in setOf("todo", "requirement", "bug")) category else "todo"
         val t = LocalTask(
             projectId = projectId?.takeIf { it.isNotBlank() },
             title = title.trim(),
             description = description,
             status = status,
+            category = cleanCat,
             priority = priority,
             allDayDate = date?.toString(),
             timezone = ZoneId.systemDefault().id,
             workspaceId = settings.workspaceId ?: "local_ws",
+            completedAt = if (status == "done") Instant.now().toString() else null,
         )
         db.upsertTaskAndEnqueueOutbox(t, "create")
         tasks.add(0, t)
@@ -154,7 +169,15 @@ class KumepoStore(private val context: Context, private val settings: AppSetting
     }
 
     fun updateTask(updated: LocalTask) {
-        val next = updated.copy(version = updated.version + 1, updatedAt = Instant.now().toString())
+        val resolvedCompletedAt = when {
+            updated.status == "done" -> updated.completedAt ?: Instant.now().toString()
+            else -> null
+        }
+        val next = updated.copy(
+            version = updated.version + 1,
+            updatedAt = Instant.now().toString(),
+            completedAt = resolvedCompletedAt,
+        )
         db.upsertTaskAndEnqueueOutbox(next, "update")
         val idx = tasks.indexOfFirst { it.id == next.id }
         if (idx >= 0) tasks[idx] = next else tasks.add(0, next)
@@ -162,7 +185,31 @@ class KumepoStore(private val context: Context, private val settings: AppSetting
     }
 
     fun toggleDone(task: LocalTask) {
-        updateTask(task.copy(status = if (task.status == "done") "open" else "done"))
+        val nextStatus = if (task.status == "done") "open" else "done"
+        updateTask(
+            task.copy(
+                status = nextStatus,
+                completedAt = if (nextStatus == "done") Instant.now().toString() else null,
+            ),
+        )
+    }
+
+    /** Soft-deletes all completed tasks older than [retentionDays] (0 = disabled). */
+    fun purgeExpiredCompletedTasks(retentionDays: Int): Int {
+        val expired = CompletedTaskCleaner.findExpired(tasks.toList(), retentionDays)
+        expired.forEach { deleteTask(it) }
+        return expired.size
+    }
+
+    /** Batch soft-delete of completed tasks, returning them for one-tap Undo. */
+    fun clearCompletedTasks(targets: List<LocalTask>): List<LocalTask> {
+        val doneTargets = targets.filter { it.status == "done" }
+        doneTargets.forEach { deleteTask(it) }
+        return doneTargets
+    }
+
+    fun restoreTasks(removed: List<LocalTask>) {
+        removed.forEach { restoreTask(it) }
     }
 
     /** Promotes a dashed AI-suggested card (`ai_suggested`) into a confirmed solid Todo (`open`). */
@@ -243,6 +290,27 @@ class KumepoStore(private val context: Context, private val settings: AppSetting
     }
 
     fun localModeTaskCount(): Int = KumepoLocalDb(context, "default").listActiveTasks().size
+}
+
+object CompletedTaskCleaner {
+    /**
+     * Pure helper selecting completed tasks eligible for scheduled auto-deletion.
+     * Uses `completedAt` when available, falling back to `updatedAt` for legacy rows.
+     */
+    fun findExpired(
+        tasks: List<LocalTask>,
+        retentionDays: Int,
+        now: Instant = Instant.now(),
+    ): List<LocalTask> {
+        if (retentionDays <= 0) return emptyList()
+        val cutoff = now.minus(retentionDays.toLong(), ChronoUnit.DAYS)
+        return tasks.filter { task ->
+            if (task.status != "done" || task.deletedAt != null) return@filter false
+            val stamp = runCatching { Instant.parse(task.completedAt ?: task.updatedAt) }.getOrNull()
+                ?: return@filter false
+            !stamp.isAfter(cutoff)
+        }
+    }
 }
 
 object Dates {
