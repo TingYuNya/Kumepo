@@ -6,14 +6,27 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.speech.SpeechRecognizer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -47,10 +60,19 @@ data class WhisperModelDescriptor(
     val displayName: String,
     val languages: String,
     val approxSizeMb: Int,
+    val expectedSizeBytes: Long,
     val downloadUrl: String,
+    val fallbackUrl: String,
     val expectedSha256: String,
     val license: String = "MIT (OpenAI Whisper / ggml-org/whisper.cpp)",
 )
+
+sealed interface WhisperInstallState {
+    data object NotInstalled : WhisperInstallState
+    data class Downloading(val progress: Float, val downloadedBytes: Long, val totalBytes: Long) : WhisperInstallState
+    data object Installed : WhisperInstallState
+    data class Failed(val message: String) : WhisperInstallState
+}
 
 data class TranscriptionResult(
     val text: String,
@@ -66,32 +88,187 @@ interface SpeechTranscriber {
 }
 
 /**
- * Manages downloadable Whisper ggml models with strict SHA-256 integrity verification.
- * Refuses to load corrupted or unverified weights (Section 6.1).
+ * Manages downloadable Whisper ggml models with silent background SHA-256 integrity verification.
+ * Refuses to commit or load corrupted weights (Section 6.1).
  */
 object WhisperModelManager {
     val catalog: List<WhisperModelDescriptor> = listOf(
         WhisperModelDescriptor(
             id = "ggml-tiny-q5_1",
-            displayName = "Whisper Tiny (Q5_1 Quantized, Multilingual)",
-            languages = "zh / en / 99 languages",
+            displayName = "Whisper Tiny（轻量多语言）",
+            languages = "中 / 英 / 99 种语言",
             approxSizeMb = 31,
+            expectedSizeBytes = 32_152_673L,
             downloadUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
+            fallbackUrl = "https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
             expectedSha256 = "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7",
         ),
         WhisperModelDescriptor(
             id = "ggml-base-q5_1",
-            displayName = "Whisper Base (Q5_1 Quantized, Better zh/en)",
-            languages = "zh / en / 99 languages",
+            displayName = "Whisper Base（高精度中英）",
+            languages = "中 / 英 / 99 种语言",
             approxSizeMb = 57,
+            expectedSizeBytes = 59_707_625L,
             downloadUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin",
+            fallbackUrl = "https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin",
             expectedSha256 = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
         ),
     )
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    private val _states = MutableStateFlow<Map<String, WhisperInstallState>>(emptyMap())
+    val states: StateFlow<Map<String, WhisperInstallState>> = _states.asStateFlow()
+
     fun modelFile(context: Context, modelId: String): File {
         val dir = File(context.filesDir, "asr_models").apply { mkdirs() }
         return File(dir, "$modelId.bin")
+    }
+
+    private fun partFile(context: Context, modelId: String): File {
+        val dir = File(context.filesDir, "asr_models").apply { mkdirs() }
+        return File(dir, "$modelId.bin.part")
+    }
+
+    fun refreshStates(context: Context) {
+        val appCtx = context.applicationContext
+        _states.update { current ->
+            val next = current.toMutableMap()
+            catalog.forEach { m ->
+                val cur = next[m.id]
+                if (cur !is WhisperInstallState.Downloading) {
+                    val f = modelFile(appCtx, m.id)
+                    next[m.id] = if (f.exists() && f.length() > 0L) {
+                        WhisperInstallState.Installed
+                    } else if (cur is WhisperInstallState.Failed) {
+                        cur
+                    } else {
+                        WhisperInstallState.NotInstalled
+                    }
+                }
+            }
+            next
+        }
+    }
+
+    fun installModel(
+        context: Context,
+        modelId: String,
+        onComplete: ((Result<File>) -> Unit)? = null,
+    ) {
+        val desc = catalog.firstOrNull { it.id == modelId } ?: return
+        val appCtx = context.applicationContext
+        if (activeJobs[modelId]?.isActive == true) return
+
+        val job = scope.launch {
+            val target = modelFile(appCtx, modelId)
+            val tmp = partFile(appCtx, modelId)
+            updateState(modelId, WhisperInstallState.Downloading(0f, 0L, desc.expectedSizeBytes))
+
+            try {
+                // Try official HuggingFace first, then fallback mirror; both undergo silent background SHA-256 verification.
+                val urls = listOf(desc.downloadUrl, desc.fallbackUrl)
+                var lastErr: Exception? = null
+                var succeeded = false
+
+                for (url in urls) {
+                    try {
+                        downloadAndVerifySilently(url, tmp, desc) { doneBytes, totalBytes ->
+                            val frac = if (totalBytes > 0L) (doneBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 0.99f) else 0f
+                            updateState(modelId, WhisperInstallState.Downloading(frac, doneBytes, totalBytes))
+                        }
+                        succeeded = true
+                        break
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        lastErr = e
+                        runCatching { tmp.delete() }
+                    }
+                }
+
+                if (!succeeded) {
+                    throw lastErr ?: IllegalStateException("网络下载失败")
+                }
+
+                if (target.exists()) target.delete()
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+                updateState(modelId, WhisperInstallState.Installed)
+                withContext(Dispatchers.Main) { onComplete?.invoke(Result.success(target)) }
+            } catch (ce: CancellationException) {
+                runCatching { tmp.delete() }
+                updateState(modelId, WhisperInstallState.NotInstalled)
+                throw ce
+            } catch (e: Exception) {
+                runCatching { tmp.delete() }
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "安装失败，请稍后重试"
+                updateState(modelId, WhisperInstallState.Failed(msg))
+                withContext(Dispatchers.Main) { onComplete?.invoke(Result.failure(e)) }
+            } finally {
+                activeJobs.remove(modelId)
+            }
+        }
+        activeJobs[modelId] = job
+    }
+
+    private suspend fun downloadAndVerifySilently(
+        url: String,
+        tmpFile: File,
+        desc: WhisperModelDescriptor,
+        onProgress: (downloaded: Long, total: Long) -> Unit,
+    ) {
+        val req = Request.Builder().url(url).get().build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("下载服务暂时不可用 (HTTP ${resp.code})")
+            }
+            val body = resp.body ?: throw IllegalStateException("响应内容为空")
+            val total = body.contentLength().takeIf { it > 0L } ?: desc.expectedSizeBytes
+            val md = MessageDigest.getInstance("SHA-256")
+            var downloaded = 0L
+            var lastEmitMs = 0L
+
+            body.byteStream().use { input ->
+                FileOutputStream(tmpFile).use { out ->
+                    val buf = ByteArray(32 * 1024)
+                    while (true) {
+                        if (!coroutineContext.isActive) throw CancellationException("Canceled")
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        out.write(buf, 0, read)
+                        md.update(buf, 0, read)
+                        downloaded += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmitMs >= 120L || downloaded >= total) {
+                            lastEmitMs = now
+                            onProgress(downloaded, total)
+                        }
+                    }
+                    out.flush()
+                }
+            }
+
+            // Silent background SHA-256 integrity verification before committing weights
+            val digestHex = md.digest().joinToString("") { "%02x".format(it) }
+            if (!digestHex.equals(desc.expectedSha256, ignoreCase = true)) {
+                throw IllegalStateException("安装包完整性检查未通过，请重试")
+            }
+        }
+    }
+
+    fun cancelInstall(modelId: String) {
+        activeJobs.remove(modelId)?.cancel()
+        updateState(modelId, WhisperInstallState.NotInstalled)
     }
 
     fun computeSha256Hex(file: File): String {
@@ -112,8 +289,17 @@ object WhisperModelManager {
         return computeSha256Hex(file).equals(expectedSha256, ignoreCase = true)
     }
 
-    fun deleteModel(context: Context, modelId: String): Boolean =
-        modelFile(context, modelId).delete()
+    fun deleteModel(context: Context, modelId: String): Boolean {
+        cancelInstall(modelId)
+        runCatching { partFile(context, modelId).delete() }
+        val deleted = modelFile(context, modelId).delete()
+        updateState(modelId, WhisperInstallState.NotInstalled)
+        return deleted
+    }
+
+    private fun updateState(modelId: String, state: WhisperInstallState) {
+        _states.update { it + (modelId to state) }
+    }
 }
 
 /**

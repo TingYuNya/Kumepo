@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
@@ -38,6 +40,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +64,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kumepo.mobile.BuildConfig
+import app.kumepo.mobile.asr.WhisperInstallState
 import app.kumepo.mobile.asr.WhisperModelManager
 import app.kumepo.mobile.asr.WhisperNativeBridge
 import app.kumepo.mobile.data.AppSettings
@@ -349,6 +354,11 @@ fun AppSettingsScreen(
                 }
             }
 
+            val modelStates by WhisperModelManager.states.collectAsState()
+            LaunchedEffect(Unit) {
+                WhisperModelManager.refreshStates(context)
+            }
+
             SectionHeader("端侧语音转写", modifier = Modifier.padding(top = 16.dp))
             ListGroup {
                 ListRow(
@@ -359,13 +369,115 @@ fun AppSettingsScreen(
                     StatusBadge(if (WhisperNativeBridge.isNativeLoaded) "可用" else "未包含", if (WhisperNativeBridge.isNativeLoaded) Tone.Success else Tone.Neutral)
                 }
                 WhisperModelManager.catalog.forEach { m ->
-                    val installed = remember(m.id) { WhisperModelManager.modelFile(context, m.id).let { it.exists() && it.length() > 0 } }
+                    val installState = modelStates[m.id] ?: if (WhisperModelManager.modelFile(context, m.id).let { it.exists() && it.length() > 0L }) {
+                        WhisperInstallState.Installed
+                    } else {
+                        WhisperInstallState.NotInstalled
+                    }
                     GroupDivider(50.dp)
-                    ListRow(
-                        m.displayName,
-                        subtitle = "约 ${m.approxSizeMb} MB · ${m.languages} · 下载后校验 SHA-256",
-                        modifier = Modifier.padding(start = 34.dp),
-                    ) { StatusBadge(if (installed) "已安装" else "未安装", if (installed) Tone.Success else Tone.Neutral) }
+                    Column(modifier = Modifier.fillMaxWidth().padding(start = 34.dp)) {
+                        val subtitle = when (installState) {
+                            is WhisperInstallState.Downloading -> {
+                                val pct = (installState.progress * 100f).toInt().coerceIn(0, 99)
+                                val mb = String.format("%.1f", installState.downloadedBytes / (1024f * 1024f))
+                                "正在下载 $pct% · $mb / ${m.approxSizeMb} MB"
+                            }
+                            is WhisperInstallState.Failed -> installState.message
+                            is WhisperInstallState.Installed -> "约 ${m.approxSizeMb} MB · ${m.languages} · 可离线使用"
+                            WhisperInstallState.NotInstalled -> "约 ${m.approxSizeMb} MB · ${m.languages}"
+                        }
+                        ListRow(
+                            m.displayName,
+                            subtitle = subtitle,
+                        ) {
+                            when (installState) {
+                                WhisperInstallState.NotInstalled -> {
+                                    KumepoButton(
+                                        text = "安装",
+                                        variant = ButtonVariant.Tonal,
+                                        compact = true,
+                                        onClick = {
+                                            WhisperModelManager.installModel(context, m.id) { result ->
+                                                result.onSuccess {
+                                                    onMessage("已安装 ${m.displayName}")
+                                                }.onFailure { err ->
+                                                    onMessage(err.message ?: "安装失败，请重试")
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                                is WhisperInstallState.Failed -> {
+                                    KumepoButton(
+                                        text = "重试",
+                                        variant = ButtonVariant.Tonal,
+                                        compact = true,
+                                        onClick = {
+                                            WhisperModelManager.installModel(context, m.id) { result ->
+                                                result.onSuccess {
+                                                    onMessage("已安装 ${m.displayName}")
+                                                }.onFailure { err ->
+                                                    onMessage(err.message ?: "安装失败，请重试")
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                                is WhisperInstallState.Downloading -> {
+                                    KumepoButton(
+                                        text = "取消",
+                                        variant = ButtonVariant.Secondary,
+                                        compact = true,
+                                        onClick = { WhisperModelManager.cancelInstall(m.id) },
+                                    )
+                                }
+                                WhisperInstallState.Installed -> {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        StatusBadge("已安装", Tone.Success)
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(c.surfaceMuted)
+                                                .clickable(role = Role.Button) {
+                                                    WhisperModelManager.deleteModel(context, m.id)
+                                                    onMessage("已卸载 ${m.displayName}")
+                                                },
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.DeleteOutline,
+                                                contentDescription = "卸载模型",
+                                                tint = c.inkSecondary,
+                                                modifier = Modifier.size(17.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (installState is WhisperInstallState.Downloading) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(c.accentSoft),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(installState.progress.coerceIn(0.03f, 1f))
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(c.accent),
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
