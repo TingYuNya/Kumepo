@@ -6,6 +6,8 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.speech.SpeechRecognizer
+import app.kumepo.mobile.data.AppSettings
+import app.kumepo.mobile.data.DeviceAiClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -352,6 +354,42 @@ class LocalWhisperTranscriber(
             modeUsed = AsrMode.LOCAL_WHISPER,
             elapsedMs = System.currentTimeMillis() - start,
             isOfflineVerified = true,
+        )
+    }
+}
+
+/**
+ * User-configured API Speech Transcriber (`POST {baseUrl}/audio/transcriptions`).
+ * Only runs when user explicitly selects API transcription mode and saves their own API key in Keystore.
+ */
+class ApiWhisperTranscriber(
+    private val settings: AppSettings,
+) : SpeechTranscriber {
+    override val mode = AsrMode.CLOUD_API
+
+    override fun isReady(context: Context): Boolean =
+        settings.isAsrApiConfigured && !settings.asrApiKey().isNullOrBlank()
+
+    override suspend fun transcribeWav(
+        context: Context,
+        wavFile: File,
+        languageHint: String,
+    ): TranscriptionResult {
+        val start = System.currentTimeMillis()
+        val profile = settings.asrApiProfile
+        val key = settings.asrApiKey().orEmpty()
+        val text = DeviceAiClient.transcribeWav(
+            baseUrl = profile.baseUrl,
+            apiKey = key,
+            model = profile.defaultModel,
+            wavFile = wavFile,
+            languageHint = languageHint,
+        )
+        return TranscriptionResult(
+            text = text.trim(),
+            modeUsed = AsrMode.CLOUD_API,
+            elapsedMs = System.currentTimeMillis() - start,
+            isOfflineVerified = false,
         )
     }
 }

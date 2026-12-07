@@ -71,8 +71,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import app.kumepo.mobile.asr.ApiWhisperTranscriber
 import app.kumepo.mobile.asr.LocalWhisperTranscriber
 import app.kumepo.mobile.asr.PcmWavRecorder
+import app.kumepo.mobile.data.AppSettings
 import app.kumepo.mobile.data.LocalCaptureItem
 import app.kumepo.mobile.media.ImageSanitizer
 import app.kumepo.mobile.ui.Dates
@@ -101,6 +103,7 @@ private const val DRAFT_PREFS = "kumepo_capture_draft"
 @Composable
 fun CaptureScreen(
     store: KumepoStore,
+    settings: AppSettings,
     appScope: CoroutineScope,
     initialText: String?,
     initialKind: String?,
@@ -247,7 +250,11 @@ fun CaptureScreen(
             store.saveItem(item)
             val wav = audioPath
             if (wav != null) {
-                val transcriber = LocalWhisperTranscriber()
+                val transcriber = if (settings.asrMode == "api") {
+                    ApiWhisperTranscriber(settings)
+                } else {
+                    LocalWhisperTranscriber()
+                }
                 if (transcriber.isReady(context)) {
                     store.saveItem(item.copy(asrStatus = "transcribing"))
                     appScope.launch {
@@ -370,7 +377,12 @@ fun CaptureScreen(
                             }
                         },
                         title = "录音 ${formatDuration(audioSeconds * 1000L)}",
-                        subtitle = if (LocalWhisperTranscriber().isReady(context)) "保存后在本机离线转写" else "原始音频已保存在本机；端侧转写模型未安装",
+                        subtitle = when {
+                            settings.asrMode == "api" && settings.isAsrApiConfigured -> "保存后通过已配置 API（${settings.asrApiProfile.defaultModel}）转写"
+                            settings.asrMode == "api" -> "已选 API 转写，但尚未在设置中填写密钥与模型；原始音频会保留在本机"
+                            LocalWhisperTranscriber().isReady(context) -> "保存后在本机离线转写"
+                            else -> "原始音频已保存在本机；可在设置中安装端侧模型或切换 API 转写"
+                        },
                         onRemove = { File(path).delete(); audioPath = null; audioSeconds = 0 },
                     )
                 }

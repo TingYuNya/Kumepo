@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,10 +30,6 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
@@ -64,6 +59,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.kumepo.mobile.data.AppSettings
+import app.kumepo.mobile.data.DeviceAiClient
 import app.kumepo.mobile.data.LocalCaptureItem
 import app.kumepo.mobile.data.LocalTask
 import app.kumepo.mobile.data.RelayClient
@@ -73,11 +69,15 @@ import app.kumepo.mobile.ui.components.DockDestination
 import app.kumepo.mobile.ui.components.KumepoFloatingDockOverlay
 import app.kumepo.mobile.ui.components.KumepoNavIcon
 import app.kumepo.mobile.ui.components.KumepoNavIconKind
+import app.kumepo.mobile.ui.components.KumepoToastKind
+import app.kumepo.mobile.ui.components.KumepoTopToastHost
 import app.kumepo.mobile.ui.components.PlanOnboardingOverlay
 import app.kumepo.mobile.ui.components.TaskDetailPane
 import app.kumepo.mobile.ui.components.TaskEditorSheet
+import app.kumepo.mobile.ui.components.rememberKumepoToastState
 import app.kumepo.mobile.ui.screens.AgentScreen
 import app.kumepo.mobile.ui.screens.AgentState
+import app.kumepo.mobile.ui.screens.ApiConfigScreen
 import app.kumepo.mobile.ui.screens.AppSettingsScreen
 import app.kumepo.mobile.ui.screens.CaptureScreen
 import app.kumepo.mobile.ui.screens.MeScreen
@@ -132,7 +132,7 @@ fun KumepoAndroidApp(
         }
 
         val nav = rememberNavController()
-        val snackbar = remember { SnackbarHostState() }
+        val toast = rememberKumepoToastState()
         var editing by remember { mutableStateOf<LocalTask?>(null) }
         var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
         var dispatchPrompt by remember { mutableStateOf<String?>(null) }
@@ -147,21 +147,25 @@ fun KumepoAndroidApp(
         val expanded = widthSizeClass != WindowWidthSizeClass.Compact
 
         fun message(text: String) {
-            appScope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                snackbar.showSnackbar(text)
+            val kind = when {
+                text.contains("失败") || text.contains("错误") || text.contains("无法") -> KumepoToastKind.Delete
+                text.startsWith("已完成") || text.startsWith("已采纳") || text.startsWith("已保存") || text.contains("已转为") -> KumepoToastKind.Done
+                else -> KumepoToastKind.Info
             }
+            toast.show(text, kind = kind)
         }
 
         fun toggle(task: LocalTask) {
+            val prevStatus = task.status
             store.toggleDone(task)
-            if (task.status != "done") {
-                appScope.launch {
-                    snackbar.currentSnackbarData?.dismiss()
-                    val r = snackbar.showSnackbar("已完成「${task.title.take(16)}」", actionLabel = "撤销", duration = SnackbarDuration.Short)
-                    if (r == SnackbarResult.ActionPerformed) {
-                        store.tasks.firstOrNull { it.id == task.id }?.let { store.updateTask(it.copy(status = task.status)) }
-                    }
+            if (prevStatus != "done") {
+                toast.show(
+                    message = "已完成「${task.title}」",
+                    kind = KumepoToastKind.Done,
+                    actionLabel = "撤销",
+                    durationMs = 4200L,
+                ) {
+                    store.tasks.firstOrNull { it.id == task.id }?.let { store.updateTask(it.copy(status = prevStatus)) }
                 }
             }
         }
@@ -170,10 +174,13 @@ fun KumepoAndroidApp(
             val removed = store.deleteTask(task)
             editing = null
             if (selectedId == task.id) selectedId = null
-            appScope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                val r = snackbar.showSnackbar("已删除「${task.title.take(16)}」", actionLabel = "撤销", duration = SnackbarDuration.Long)
-                if (r == SnackbarResult.ActionPerformed) store.restoreTask(removed)
+            toast.show(
+                message = "已删除「${task.title}」",
+                kind = KumepoToastKind.Delete,
+                actionLabel = "撤销",
+                durationMs = 4800L,
+            ) {
+                store.restoreTask(removed)
             }
         }
 
@@ -205,10 +212,13 @@ fun KumepoAndroidApp(
 
         fun deleteCaptureItem(item: LocalCaptureItem) {
             store.deleteItem(item)
-            appScope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                val r = snackbar.showSnackbar("已删除灵感卡片", actionLabel = "撤销")
-                if (r == SnackbarResult.ActionPerformed) store.saveItem(item)
+            toast.show(
+                message = "已删除灵感卡片",
+                kind = KumepoToastKind.Delete,
+                actionLabel = "撤销",
+                durationMs = 4500L,
+            ) {
+                store.saveItem(item)
             }
         }
 
@@ -218,29 +228,44 @@ fun KumepoAndroidApp(
             projItems: List<LocalCaptureItem>,
         ) {
             val wsId = settings.workspaceId
-            if (!settings.isConnected || wsId.isNullOrBlank()) {
-                message("连接自托管实例并配置 AI 模型后，可自动巡检项目并整理灵感")
-                return
+            val cloudProvider = if (settings.isConnected && !wsId.isNullOrBlank()) {
+                agent.providers.firstOrNull { it.credentialLocation == "cloud_gateway" }
+                    ?: agent.providers.firstOrNull()
+            } else {
+                null
             }
-            val provider = agent.providers.firstOrNull { it.credentialLocation == "cloud_gateway" }
-                ?: agent.providers.firstOrNull()
-            if (provider == null) {
-                message("当前工作区尚未配置 Cloud AI Provider，请先在 Web 端配置模型")
+            val useLocalAi = cloudProvider == null && settings.isLocalAiConfigured
+            if (cloudProvider == null && !useLocalAi) {
+                message("请先在「设置 → 本地消息处理 API 模型」配置模型，或连接自托管实例")
                 return
             }
             if (aiReviewBusy) return
             aiReviewBusy = true
             appScope.launch {
                 try {
-                    val res = relay.reviewProject(
-                        ws = wsId,
-                        providerId = provider.id,
-                        projectName = proj.name,
-                        projectDescription = proj.description,
-                        deadlineDate = proj.deadlineDate,
-                        tasks = projTasks,
-                        inspirations = projItems,
-                    )
+                    val res = if (cloudProvider != null && !wsId.isNullOrBlank()) {
+                        relay.reviewProject(
+                            ws = wsId,
+                            providerId = cloudProvider.id,
+                            projectName = proj.name,
+                            projectDescription = proj.description,
+                            deadlineDate = proj.deadlineDate,
+                            tasks = projTasks,
+                            inspirations = projItems,
+                        )
+                    } else {
+                        val prof = settings.localAiProfile
+                        DeviceAiClient.reviewProject(
+                            baseUrl = prof.baseUrl,
+                            apiKey = settings.localAiApiKey().orEmpty(),
+                            model = prof.defaultModel,
+                            projectName = proj.name,
+                            projectDescription = proj.description,
+                            deadlineDate = proj.deadlineDate,
+                            tasks = projTasks,
+                            inspirations = projItems,
+                        )
+                    }
                     val existingTitles = projTasks.map { it.title.trim().lowercase() }.toSet()
                     var addedCount = 0
                     res.suggestedTasks.forEach { sug ->
@@ -261,13 +286,16 @@ fun KumepoAndroidApp(
 
                     when {
                         prunedItems.isNotEmpty() -> {
-                            snackbar.currentSnackbarData?.dismiss()
                             val label = buildString {
                                 append("AI 已自动清理 ${prunedItems.size} 条已落地灵感")
                                 if (addedCount > 0) append("，新增 $addedCount 条建议卡")
                             }
-                            val r = snackbar.showSnackbar(label, actionLabel = "撤销", duration = SnackbarDuration.Long)
-                            if (r == SnackbarResult.ActionPerformed) {
+                            toast.show(
+                                message = label,
+                                kind = KumepoToastKind.Done,
+                                actionLabel = "撤销",
+                                durationMs = 4800L,
+                            ) {
                                 prunedItems.forEach { store.saveItem(it) }
                             }
                         }
@@ -428,6 +456,24 @@ fun KumepoAndroidApp(
                             settings.updatePlanOnboardingDone(false)
                             nav.popBackStack()
                         },
+                        onOpenApiConfig = { target ->
+                            nav.navigate("api_config/$target") { launchSingleTop = true }
+                        },
+                        onMessage = ::message,
+                    )
+                }
+                composable(
+                    "api_config/{target}",
+                    enterTransition = { slideInVertically(tween(if (settings.reduceMotion) 0 else 240, easing = fluidEase)) { it / 10 } + fadeIn(tween(navDur, easing = fluidEase)) },
+                    exitTransition = { ExitTransition.None },
+                    popEnterTransition = { EnterTransition.None },
+                    popExitTransition = { slideOutVertically(tween(if (settings.reduceMotion) 0 else 190, easing = fluidEase)) { it / 10 } + fadeOut(tween((navDur * 0.8f).toInt(), easing = fluidEase)) },
+                ) { entry ->
+                    val target = entry.arguments?.getString("target") ?: "local_ai"
+                    ApiConfigScreen(
+                        target = target,
+                        settings = settings,
+                        onBack = { nav.popBackStack() },
                         onMessage = ::message,
                     )
                 }
@@ -440,6 +486,7 @@ fun KumepoAndroidApp(
                 ) {
                     CaptureScreen(
                         store = store,
+                        settings = settings,
                         appScope = appScope,
                         initialText = captureText,
                         initialKind = captureKind,
@@ -464,80 +511,71 @@ fun KumepoAndroidApp(
             return@KumepoTheme
         }
 
-        if (expanded) {
-            Scaffold(
-                containerColor = c.canvas,
-                snackbarHost = { SnackbarHost(snackbar) },
-            ) { pad ->
-                Row(Modifier.fillMaxSize().padding(pad)) {
-                    if (isRoot) {
-                        NavigationRail(containerColor = c.canvas, modifier = Modifier.statusBarsPadding()) {
-                            Spacer(Modifier.height(10.dp))
-                            Text("kumepo.", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary)
-                            Spacer(Modifier.height(14.dp))
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(if (c.isDark) c.accent else Color(0xFFE46442))
-                                    .clickable(role = Role.Button) { openCapture(kind = "todo") },
-                            ) {
-                                KumepoNavIcon(KumepoNavIconKind.PLUS, active = true, size = 24.dp)
-                            }
-                            Spacer(Modifier.height(16.dp))
-                            DOCK_TABS.forEach { t ->
-                                val selected = route == t.route
-                                val badge = when (t.route) {
-                                    "plan" -> store.items.size
-                                    "agent" -> agent.approvals.size
-                                    else -> 0
+        Box(Modifier.fillMaxSize().background(c.canvas)) {
+            if (expanded) {
+                Scaffold(
+                    containerColor = c.canvas,
+                ) { pad ->
+                    Row(Modifier.fillMaxSize().padding(pad)) {
+                        if (isRoot) {
+                            NavigationRail(containerColor = c.canvas, modifier = Modifier.statusBarsPadding()) {
+                                Spacer(Modifier.height(10.dp))
+                                Text("kumepo.", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.inkPrimary)
+                                Spacer(Modifier.height(14.dp))
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(if (c.isDark) c.accent else Color(0xFFE46442))
+                                        .clickable(role = Role.Button) { openCapture(kind = "todo") },
+                                ) {
+                                    KumepoNavIcon(KumepoNavIconKind.PLUS, active = true, size = 24.dp)
                                 }
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = { nav.navigateTab(t.route) },
-                                    icon = {
-                                        if (badge > 0) {
-                                            BadgedBox(badge = {
-                                                Badge(containerColor = c.accent, contentColor = c.onAccent) {
-                                                    Text(if (badge > 99) "99+" else "$badge", fontSize = 10.sp)
+                                Spacer(Modifier.height(16.dp))
+                                DOCK_TABS.forEach { t ->
+                                    val selected = route == t.route
+                                    val badge = when (t.route) {
+                                        "plan" -> store.items.size
+                                        "agent" -> agent.approvals.size
+                                        else -> 0
+                                    }
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { nav.navigateTab(t.route) },
+                                        icon = {
+                                            if (badge > 0) {
+                                                BadgedBox(badge = {
+                                                    Badge(containerColor = c.accent, contentColor = c.onAccent) {
+                                                        Text(if (badge > 99) "99+" else "$badge", fontSize = 10.sp)
+                                                    }
+                                                }) {
+                                                    KumepoNavIcon(t.icon, active = selected, size = 26.dp)
                                                 }
-                                            }) {
+                                            } else {
                                                 KumepoNavIcon(t.icon, active = selected, size = 26.dp)
                                             }
-                                        } else {
-                                            KumepoNavIcon(t.icon, active = selected, size = 26.dp)
-                                        }
-                                    },
-                                    label = { Text(t.label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
-                                    colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = c.accent,
-                                        selectedTextColor = c.accent,
-                                        indicatorColor = c.accentSoft,
-                                        unselectedIconColor = c.inkTertiary,
-                                        unselectedTextColor = c.inkTertiary,
-                                    ),
-                                )
+                                        },
+                                        label = { Text(t.label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
+                                        colors = NavigationRailItemDefaults.colors(
+                                            selectedIconColor = c.accent,
+                                            selectedTextColor = c.accent,
+                                            indicatorColor = c.accentSoft,
+                                            unselectedIconColor = c.inkTertiary,
+                                            unselectedTextColor = c.inkTertiary,
+                                        ),
+                                    )
+                                }
                             }
+                            VerticalDivider(color = c.hairline)
                         }
-                        VerticalDivider(color = c.hairline)
+                        content(Modifier.fillMaxSize().statusBarsPadding())
                     }
-                    content(Modifier.fillMaxSize().statusBarsPadding())
                 }
-            }
-        } else {
-            Box(Modifier.fillMaxSize().background(c.canvas)) {
+            } else {
                 Scaffold(
                     containerColor = c.canvas,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    snackbarHost = {
-                        SnackbarHost(
-                            hostState = snackbar,
-                            modifier = Modifier
-                                .navigationBarsPadding()
-                                .padding(bottom = if (isRoot) 92.dp else 12.dp),
-                        )
-                    },
                 ) { pad ->
                     content(Modifier.fillMaxSize().padding(pad).statusBarsPadding())
                 }
@@ -558,6 +596,11 @@ fun KumepoAndroidApp(
                     )
                 }
             }
+
+            KumepoTopToastHost(
+                state = toast,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
         }
 
         editing?.let { task ->

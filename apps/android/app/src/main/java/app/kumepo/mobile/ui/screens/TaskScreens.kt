@@ -207,12 +207,13 @@ fun PlanScreen(
     var showCreateProjectSheet by remember { mutableStateOf(false) }
     var editingDdlProject by remember { mutableStateOf<UnifiedProject?>(null) }
 
-    // Optional automatic real AI project review when switching to a project while connected to an AI provider
+    // Optional automatic real AI project review when switching to a project while connected to Cloud or Local API AI
+    val hasAiCapability = (settings.isConnected && agent.providers.isNotEmpty()) || settings.isLocalAiConfigured
     var autoReviewedIds by remember { mutableStateOf(setOf<String>()) }
-    LaunchedEffect(activeProject?.id, settings.isConnected, agent.providers.size, settings.aiAutoReviewOnOpen) {
+    LaunchedEffect(activeProject?.id, hasAiCapability, settings.aiAutoReviewOnOpen) {
         val proj = activeProject ?: return@LaunchedEffect
-        if (!isProjectMode || !settings.aiAutoReviewOnOpen || !settings.isConnected) return@LaunchedEffect
-        if (agent.providers.isEmpty() || aiReviewBusy || proj.id in autoReviewedIds) return@LaunchedEffect
+        if (!isProjectMode || !settings.aiAutoReviewOnOpen || !hasAiCapability) return@LaunchedEffect
+        if (aiReviewBusy || proj.id in autoReviewedIds) return@LaunchedEffect
         val projTasks = store.tasks.filter { it.projectId == proj.id }
         val projItems = store.items.filter { it.projectId == proj.id }
         if (projTasks.isEmpty() && projItems.isEmpty()) return@LaunchedEffect
@@ -301,7 +302,7 @@ fun PlanScreen(
                             project = activeProject,
                             totalTasks = activeTodos.size + doneTodos.size,
                             doneTasks = doneTodos.size,
-                            aiConnected = settings.isConnected && agent.providers.isNotEmpty(),
+                            aiConnected = hasAiCapability,
                             aiReviewBusy = aiReviewBusy,
                             onEditDdl = { editingDdlProject = activeProject },
                             onTriggerAiReview = { onAiReviewProject(activeProject, scopedTasks, scopedItems) },

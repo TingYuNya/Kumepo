@@ -139,6 +139,14 @@ public final class KumepoStore: ObservableObject {
         }
     }
 
+    public func restoreInspiration(_ item: KumepoInspirationItem) {
+        snapshot = sharedStore.mutate { snap in
+            if !snap.inspirations.contains(where: { $0.id == item.id }) {
+                snap.inspirations.insert(item, at: 0)
+            }
+        }
+    }
+
     public func toggleTask(_ task: KumepoTaskItem) {
         snapshot = sharedStore.mutate { snap in
             guard let idx = snap.tasks.firstIndex(where: { $0.id == task.id }) else { return }
@@ -185,6 +193,7 @@ public final class KumepoStore: ObservableObject {
 
 public struct KumepoRootView: View {
     @StateObject private var store = KumepoStore()
+    @StateObject private var toast = KumepoToastCenter()
     @State private var draftInput = ""
     @State private var captureAsIdea = false
 
@@ -240,7 +249,11 @@ public struct KumepoRootView: View {
                                     .foregroundStyle(.white.opacity(0.92))
 
                                 Button {
+                                    let wasRecording = store.isRecordingVoice
                                     store.toggleVoiceCapture()
+                                    if wasRecording {
+                                        toast.show("语音速记已结束", kind: .info)
+                                    }
                                 } label: {
                                     Image(systemName: store.isRecordingVoice ? "stop.circle.fill" : "mic.fill")
                                         .foregroundStyle(.white)
@@ -296,6 +309,9 @@ public struct KumepoRootView: View {
                                 Spacer()
                                 Button {
                                     store.deleteInspiration(item)
+                                    toast.show("已删除灵感", kind: .delete, actionLabel: "撤销", duration: 4.5) {
+                                        store.restoreInspiration(item)
+                                    }
                                 } label: {
                                     Image(systemName: "xmark")
                                         .font(.caption.bold())
@@ -307,6 +323,7 @@ public struct KumepoRootView: View {
 
                                 Button {
                                     store.promoteInspiration(item)
+                                    toast.show("灵感已转为待办", kind: .done)
                                 } label: {
                                     Label("待办", systemImage: "checkmark")
                                         .font(.system(.caption, design: .rounded).weight(.bold))
@@ -339,7 +356,13 @@ public struct KumepoRootView: View {
                         NavigationLink(value: task) {
                             HStack(spacing: 10) {
                                 Button {
+                                    let wasDone = isDone
                                     store.toggleTask(task)
+                                    if !wasDone {
+                                        toast.show("已完成「\(task.title)」", kind: .done, actionLabel: "撤销", duration: 4.2) {
+                                            store.toggleTask(task)
+                                        }
+                                    }
                                 } label: {
                                     Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
                                         .foregroundStyle(isUrgent ? KumepoPalette.accentUrgentBorder : KumepoPalette.brandStrong)
@@ -380,10 +403,14 @@ public struct KumepoRootView: View {
                         }
                         .buttonStyle(KumepoTactileButtonStyle(fill: KumepoPalette.accentCaramel, foreground: KumepoPalette.pepoInk, compact: true))
                         Button("添加") {
+                            let trimmed = draftInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !trimmed.isEmpty else { return }
                             if captureAsIdea {
-                                store.addInspiration(text: draftInput)
+                                store.addInspiration(text: trimmed)
+                                toast.show("已记录灵感", kind: .info)
                             } else {
-                                store.addTask(title: draftInput)
+                                store.addTask(title: trimmed)
+                                toast.show("已添加待办", kind: .info)
                             }
                             draftInput = ""
                         }
@@ -416,6 +443,9 @@ public struct KumepoRootView: View {
                 .padding()
                 .navigationTitle("任务详情")
             }
+        }
+        .overlay(alignment: .top) {
+            KumepoTopToastHost(center: toast)
         }
     }
 }

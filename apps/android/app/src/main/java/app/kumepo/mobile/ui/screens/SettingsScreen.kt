@@ -24,14 +24,20 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -68,6 +74,8 @@ import app.kumepo.mobile.asr.WhisperInstallState
 import app.kumepo.mobile.asr.WhisperModelManager
 import app.kumepo.mobile.asr.WhisperNativeBridge
 import app.kumepo.mobile.data.AppSettings
+import app.kumepo.mobile.data.DeviceAiClient
+import app.kumepo.mobile.data.DeviceApiProfile
 import app.kumepo.mobile.data.RelayClient
 import app.kumepo.mobile.data.SyncScheduler
 import app.kumepo.mobile.ui.Dates
@@ -277,6 +285,7 @@ fun AppSettingsScreen(
     store: KumepoStore,
     onBack: () -> Unit,
     onReopenOnboarding: () -> Unit,
+    onOpenApiConfig: (target: String) -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val c = LocalKumepoColors.current
@@ -359,125 +368,177 @@ fun AppSettingsScreen(
                 WhisperModelManager.refreshStates(context)
             }
 
-            SectionHeader("端侧语音转写", modifier = Modifier.padding(top = 16.dp))
+            SectionHeader("语音转写", modifier = Modifier.padding(top = 16.dp))
             ListGroup {
-                ListRow(
-                    "whisper.cpp 原生库",
-                    subtitle = if (WhisperNativeBridge.isNativeLoaded) "已加载，可离线转写" else "当前构建未包含原生库；录音会原样保存，可稍后转写或手动编辑",
-                    leadingIcon = Icons.Outlined.GraphicEq,
-                ) {
-                    StatusBadge(if (WhisperNativeBridge.isNativeLoaded) "可用" else "未包含", if (WhisperNativeBridge.isNativeLoaded) Tone.Success else Tone.Neutral)
+                Column(Modifier.padding(16.dp)) {
+                    FieldLabel("转写方式")
+                    SegmentedControl(
+                        options = listOf("local" to "端侧离线", "api" to "API 语音转写"),
+                        selected = if (settings.asrMode == "api") "api" else "local",
+                        onSelect = settings::updateAsrMode,
+                    )
                 }
-                WhisperModelManager.catalog.forEach { m ->
-                    val installState = modelStates[m.id] ?: if (WhisperModelManager.modelFile(context, m.id).let { it.exists() && it.length() > 0L }) {
-                        WhisperInstallState.Installed
-                    } else {
-                        WhisperInstallState.NotInstalled
+
+                if (settings.asrMode == "api") {
+                    GroupDivider()
+                    val asrProf = settings.asrApiProfile
+                    ListRow(
+                        title = asrProf.name.ifBlank { "API 语音转写接口" },
+                        subtitle = if (asrProf.isConfigured) {
+                            "默认模型：${asrProf.defaultModel} · 密钥已加密保存在本机"
+                        } else {
+                            "尚未配置，点击右侧按钮填写接口地址、密钥与转写模型"
+                        },
+                        onClick = { onOpenApiConfig("asr") },
+                    ) {
+                        KumepoButton(
+                            text = if (asrProf.isConfigured) "编辑 API" else "配置 API",
+                            variant = ButtonVariant.Tonal,
+                            compact = true,
+                            onClick = { onOpenApiConfig("asr") },
+                        )
                     }
-                    GroupDivider(50.dp)
-                    Column(modifier = Modifier.fillMaxWidth().padding(start = 34.dp)) {
-                        val subtitle = when (installState) {
-                            is WhisperInstallState.Downloading -> {
-                                val pct = (installState.progress * 100f).toInt().coerceIn(0, 99)
-                                val mb = String.format("%.1f", installState.downloadedBytes / (1024f * 1024f))
-                                "正在下载 $pct% · $mb / ${m.approxSizeMb} MB"
-                            }
-                            is WhisperInstallState.Failed -> installState.message
-                            is WhisperInstallState.Installed -> "约 ${m.approxSizeMb} MB · ${m.languages} · 可离线使用"
-                            WhisperInstallState.NotInstalled -> "约 ${m.approxSizeMb} MB · ${m.languages}"
+                } else {
+                    GroupDivider()
+                    ListRow(
+                        "whisper.cpp 原生库",
+                        subtitle = if (WhisperNativeBridge.isNativeLoaded) "已加载，可离线转写" else "当前构建未包含原生库；录音会原样保存，可稍后转写或手动编辑",
+                        leadingIcon = Icons.Outlined.GraphicEq,
+                    ) {
+                        StatusBadge(if (WhisperNativeBridge.isNativeLoaded) "可用" else "未包含", if (WhisperNativeBridge.isNativeLoaded) Tone.Success else Tone.Neutral)
+                    }
+                    WhisperModelManager.catalog.forEach { m ->
+                        val installState = modelStates[m.id] ?: if (WhisperModelManager.modelFile(context, m.id).let { it.exists() && it.length() > 0L }) {
+                            WhisperInstallState.Installed
+                        } else {
+                            WhisperInstallState.NotInstalled
                         }
-                        ListRow(
-                            m.displayName,
-                            subtitle = subtitle,
-                        ) {
-                            when (installState) {
-                                WhisperInstallState.NotInstalled -> {
-                                    KumepoButton(
-                                        text = "安装",
-                                        variant = ButtonVariant.Tonal,
-                                        compact = true,
-                                        onClick = {
-                                            WhisperModelManager.installModel(context, m.id) { result ->
-                                                result.onSuccess {
-                                                    onMessage("已安装 ${m.displayName}")
-                                                }.onFailure { err ->
-                                                    onMessage(err.message ?: "安装失败，请重试")
-                                                }
-                                            }
-                                        },
-                                    )
-                                }
-                                is WhisperInstallState.Failed -> {
-                                    KumepoButton(
-                                        text = "重试",
-                                        variant = ButtonVariant.Tonal,
-                                        compact = true,
-                                        onClick = {
-                                            WhisperModelManager.installModel(context, m.id) { result ->
-                                                result.onSuccess {
-                                                    onMessage("已安装 ${m.displayName}")
-                                                }.onFailure { err ->
-                                                    onMessage(err.message ?: "安装失败，请重试")
-                                                }
-                                            }
-                                        },
-                                    )
-                                }
+                        GroupDivider(50.dp)
+                        Column(modifier = Modifier.fillMaxWidth().padding(start = 34.dp)) {
+                            val subtitle = when (installState) {
                                 is WhisperInstallState.Downloading -> {
-                                    KumepoButton(
-                                        text = "取消",
-                                        variant = ButtonVariant.Secondary,
-                                        compact = true,
-                                        onClick = { WhisperModelManager.cancelInstall(m.id) },
-                                    )
+                                    val pct = (installState.progress * 100f).toInt().coerceIn(0, 99)
+                                    val mb = String.format(java.util.Locale.US, "%.1f", installState.downloadedBytes / (1024f * 1024f))
+                                    "正在下载 $pct% · $mb / ${m.approxSizeMb} MB"
                                 }
-                                WhisperInstallState.Installed -> {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        StatusBadge("已安装", Tone.Success)
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(c.surfaceMuted)
-                                                .clickable(role = Role.Button) {
-                                                    WhisperModelManager.deleteModel(context, m.id)
-                                                    onMessage("已卸载 ${m.displayName}")
-                                                },
+                                is WhisperInstallState.Failed -> installState.message
+                                is WhisperInstallState.Installed -> "约 ${m.approxSizeMb} MB · ${m.languages} · 可离线使用"
+                                WhisperInstallState.NotInstalled -> "约 ${m.approxSizeMb} MB · ${m.languages}"
+                            }
+                            ListRow(
+                                m.displayName,
+                                subtitle = subtitle,
+                            ) {
+                                when (installState) {
+                                    WhisperInstallState.NotInstalled -> {
+                                        KumepoButton(
+                                            text = "安装",
+                                            variant = ButtonVariant.Tonal,
+                                            compact = true,
+                                            onClick = {
+                                                WhisperModelManager.installModel(context, m.id) { result ->
+                                                    result.onSuccess {
+                                                        onMessage("已安装 ${m.displayName}")
+                                                    }.onFailure { err ->
+                                                        onMessage(err.message ?: "安装失败，请重试")
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
+                                    is WhisperInstallState.Failed -> {
+                                        KumepoButton(
+                                            text = "重试",
+                                            variant = ButtonVariant.Tonal,
+                                            compact = true,
+                                            onClick = {
+                                                WhisperModelManager.installModel(context, m.id) { result ->
+                                                    result.onSuccess {
+                                                        onMessage("已安装 ${m.displayName}")
+                                                    }.onFailure { err ->
+                                                        onMessage(err.message ?: "安装失败，请重试")
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
+                                    is WhisperInstallState.Downloading -> {
+                                        KumepoButton(
+                                            text = "取消",
+                                            variant = ButtonVariant.Secondary,
+                                            compact = true,
+                                            onClick = { WhisperModelManager.cancelInstall(m.id) },
+                                        )
+                                    }
+                                    WhisperInstallState.Installed -> {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
-                                            Icon(
-                                                Icons.Outlined.DeleteOutline,
-                                                contentDescription = "卸载模型",
-                                                tint = c.inkSecondary,
-                                                modifier = Modifier.size(17.dp),
-                                            )
+                                            StatusBadge("已安装", Tone.Success)
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(c.surfaceMuted)
+                                                    .clickable(role = Role.Button) {
+                                                        WhisperModelManager.deleteModel(context, m.id)
+                                                        onMessage("已卸载 ${m.displayName}")
+                                                    },
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.DeleteOutline,
+                                                    contentDescription = "卸载模型",
+                                                    tint = c.inkSecondary,
+                                                    modifier = Modifier.size(17.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        if (installState is WhisperInstallState.Downloading) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(c.accentSoft),
-                            ) {
+                            if (installState is WhisperInstallState.Downloading) {
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(installState.progress.coerceIn(0.03f, 1f))
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                                         .height(5.dp)
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(c.accent),
-                                )
+                                        .background(c.accentSoft),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(installState.progress.coerceIn(0.03f, 1f))
+                                            .height(5.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(c.accent),
+                                    )
+                                }
                             }
                         }
                     }
+                }
+            }
+
+            SectionHeader("本地消息处理 API 模型", modifier = Modifier.padding(top = 16.dp))
+            ListGroup {
+                val aiProf = settings.localAiProfile
+                ListRow(
+                    title = aiProf.name.ifBlank { "本机 AI 消息处理接口" },
+                    subtitle = if (aiProf.isConfigured) {
+                        "默认模型：${aiProf.defaultModel} · 用于本机项目巡检与灵感整理"
+                    } else {
+                        "配置个人 API 后，本地模式也能自动巡检项目与整理消息"
+                    },
+                    onClick = { onOpenApiConfig("local_ai") },
+                ) {
+                    KumepoButton(
+                        text = if (aiProf.isConfigured) "编辑 API" else "配置 API",
+                        variant = ButtonVariant.Tonal,
+                        compact = true,
+                        onClick = { onOpenApiConfig("local_ai") },
+                    )
                 }
             }
 
@@ -611,6 +672,404 @@ private fun ConnectForm(
             },
             dismissButton = { TextButton(onClick = { importPrompt = 0 }) { Text("暂不") } },
         )
+    }
+}
+
+/**
+ * Dedicated secondary screen for configuring either API Voice Transcription ("asr")
+ * or Local Message-Processing AI Model ("local_ai"), keeping the main Settings page slim and clean.
+ */
+@Composable
+fun ApiConfigScreen(
+    target: String,
+    settings: AppSettings,
+    onBack: () -> Unit,
+    onMessage: (String) -> Unit,
+) {
+    val c = LocalKumepoColors.current
+    val isAsr = target == "asr"
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(c.canvas)
+            .navigationBarsPadding(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 6.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回设置", tint = c.inkPrimary)
+            }
+            Text(
+                text = if (isAsr) "配置 API 语音转写" else "配置本地消息处理 API",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = c.inkPrimary,
+            )
+        }
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp, bottom = 32.dp),
+        ) {
+            ListGroup {
+                if (isAsr) {
+                    ApiProviderConfigEditor(
+                        profile = settings.asrApiProfile,
+                        savedApiKeyProvider = settings::asrApiKey,
+                        namePlaceholder = "例如：OpenAI Whisper / 硅基流动",
+                        endpointPlaceholder = "https://your-api-endpoint.com/v1",
+                        defaultModelPlaceholder = "例如：whisper-1 / FunAudioLLM/SenseVoiceSmall",
+                        helperNotice = "录音仅发送至你配置的 API 地址；密钥经 Android Keystore 加密保存在本机，不会写入日志。",
+                        onSave = { name, baseUrl, newKey, models, defaultModel ->
+                            settings.saveAsrApiProfile(name, baseUrl, newKey, models, defaultModel)
+                            onMessage("已保存 API 语音转写配置")
+                            onBack()
+                        },
+                        onClear = {
+                            settings.clearAsrApiProfile()
+                            onMessage("已清空 API 语音转写配置")
+                        },
+                        onMessage = onMessage,
+                    )
+                } else {
+                    ApiProviderConfigEditor(
+                        profile = settings.localAiProfile,
+                        savedApiKeyProvider = settings::localAiApiKey,
+                        namePlaceholder = "例如：Claude 官方",
+                        endpointPlaceholder = "https://your-api-endpoint.com/v1",
+                        defaultModelPlaceholder = "例如：gpt-5.6-sol / claude-sonnet-4-5",
+                        helperNotice = "用于手机本地直接处理 AI 项目巡检、灵感整理与消息拆解；密钥经 Android Keystore 加密保存在本机。",
+                        onSave = { name, baseUrl, newKey, models, defaultModel ->
+                            settings.saveLocalAiProfile(name, baseUrl, newKey, models, defaultModel)
+                            onMessage("已保存本地消息处理 API 模型")
+                            onBack()
+                        },
+                        onClear = {
+                            settings.clearLocalAiProfile()
+                            onMessage("已清空本地消息处理 API 模型")
+                        },
+                        onMessage = onMessage,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApiProviderConfigEditor(
+    profile: DeviceApiProfile,
+    savedApiKeyProvider: () -> String?,
+    namePlaceholder: String,
+    endpointPlaceholder: String,
+    defaultModelPlaceholder: String,
+    helperNotice: String,
+    onSave: (name: String, baseUrl: String, newApiKey: String?, models: List<String>, defaultModel: String) -> Unit,
+    onClear: () -> Unit,
+    onMessage: (String) -> Unit,
+) {
+    val c = LocalKumepoColors.current
+    val scope = rememberCoroutineScope()
+
+    var name by rememberSaveable(profile.name) { mutableStateOf(profile.name) }
+    var apiKeyInput by remember { mutableStateOf("") }
+    var baseUrl by rememberSaveable(profile.baseUrl) { mutableStateOf(profile.baseUrl) }
+    var models by remember(profile.models) { mutableStateOf(profile.models) }
+    var defaultModel by rememberSaveable(profile.defaultModel) { mutableStateOf(profile.defaultModel) }
+
+    var showManualAdd by remember { mutableStateOf(false) }
+    var manualModelInput by remember { mutableStateOf("") }
+    var testingSpeed by remember { mutableStateOf(false) }
+    var latencyText by remember { mutableStateOf<String?>(null) }
+    var latencyOk by remember { mutableStateOf(true) }
+    var fetchingModels by remember { mutableStateOf(false) }
+    var inlineError by remember { mutableStateOf<String?>(null) }
+
+    fun effectiveApiKey(): String = apiKeyInput.trim().ifEmpty { savedApiKeyProvider().orEmpty() }
+
+    Column(Modifier.padding(16.dp)) {
+        // 1. 名称 *
+        RequiredFieldLabel("名称")
+        InputBox(name, { name = it }, namePlaceholder)
+
+        Spacer(Modifier.height(12.dp))
+
+        // 2. API Key *
+        RequiredFieldLabel("API Key")
+        SecretBox(
+            value = apiKeyInput,
+            onChange = { apiKeyInput = it; inlineError = null },
+            placeholder = if (profile.hasApiKey) "已加密保存（留空保持不变，输入新密钥可替换）" else "输入你的 API Key",
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        // 3. API 请求地址 * + 测速
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Text("API 请求地址", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c.inkSecondary)
+                Text(" *", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c.danger)
+            }
+            latencyText?.let { l ->
+                Text(
+                    text = l,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (latencyOk) c.success else c.danger,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(c.surfaceMuted)
+                    .clickable(enabled = !testingSpeed && baseUrl.isNotBlank(), role = Role.Button) {
+                        testingSpeed = true
+                        latencyText = null
+                        inlineError = null
+                        scope.launch {
+                            runCatching { DeviceAiClient.probeLatencyMs(baseUrl, effectiveApiKey()) }
+                                .onSuccess { ms ->
+                                    latencyOk = true
+                                    latencyText = "${ms} ms"
+                                }
+                                .onFailure { err ->
+                                    latencyOk = false
+                                    latencyText = "连接异常"
+                                    inlineError = err.message
+                                }
+                            testingSpeed = false
+                        }
+                    }
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+            ) {
+                Icon(Icons.Outlined.Speed, contentDescription = null, tint = c.accent, modifier = Modifier.size(13.5.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (testingSpeed) "测速中…" else "测速", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c.accent)
+            }
+        }
+        InputBox(baseUrl, { baseUrl = it; latencyText = null; inlineError = null }, endpointPlaceholder, monospace = true)
+
+        Spacer(Modifier.height(14.dp))
+
+        // 4. 模型列表 + 获取模型列表 + 手动添加
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        ) {
+            Text("模型列表", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c.inkSecondary, modifier = Modifier.weight(1f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(c.surfaceMuted)
+                    .border(1.dp, c.hairline, RoundedCornerShape(10.dp))
+                    .clickable(enabled = !fetchingModels, role = Role.Button) {
+                        val key = effectiveApiKey()
+                        if (baseUrl.isBlank() || key.isBlank()) {
+                            inlineError = "请先填写 API Key 和 API 请求地址"
+                            return@clickable
+                        }
+                        fetchingModels = true
+                        inlineError = null
+                        scope.launch {
+                            runCatching { DeviceAiClient.fetchModels(baseUrl, key) }
+                                .onSuccess { fetched ->
+                                    if (fetched.isEmpty()) {
+                                        inlineError = "接口未返回可用模型，可点击「手动添加」"
+                                    } else {
+                                        models = (fetched + models).distinct()
+                                        if (defaultModel.isBlank()) defaultModel = fetched.first()
+                                        onMessage("已获取 ${fetched.size} 个模型")
+                                    }
+                                }
+                                .onFailure { err -> inlineError = err.message ?: "获取模型列表失败" }
+                            fetchingModels = false
+                        }
+                    }
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+            ) {
+                Icon(Icons.Outlined.CloudDownload, contentDescription = null, tint = c.inkSecondary, modifier = Modifier.size(13.5.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (fetchingModels) "获取中…" else "获取模型列表", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(c.surfaceMuted)
+                    .border(1.dp, c.hairline, RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button) { showManualAdd = !showManualAdd }
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = null, tint = c.inkSecondary, modifier = Modifier.size(13.5.dp))
+                Spacer(Modifier.width(3.dp))
+                Text("手动添加", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.inkPrimary)
+            }
+        }
+
+        if (showManualAdd) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            ) {
+                Box(Modifier.weight(1f)) {
+                    InputBox(manualModelInput, { manualModelInput = it }, "输入模型 ID（如 gpt-5.6-sol）", monospace = true)
+                }
+                KumepoButton(
+                    text = "添加",
+                    variant = ButtonVariant.Tonal,
+                    compact = true,
+                    enabled = manualModelInput.trim().isNotEmpty(),
+                    onClick = {
+                        val id = manualModelInput.trim()
+                        if (id.isNotEmpty()) {
+                            models = (listOf(id) + models).distinct()
+                            if (defaultModel.isBlank()) defaultModel = id
+                            manualModelInput = ""
+                            showManualAdd = false
+                        }
+                    },
+                )
+            }
+        }
+
+        if (models.isNotEmpty()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 10.dp),
+            ) {
+                models.take(30).forEach { mId ->
+                    val isDef = mId == defaultModel
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (isDef) c.accentSoft else c.surfaceMuted)
+                            .border(1.2.dp, if (isDef) c.accent else c.hairline, RoundedCornerShape(999.dp))
+                            .clickable(role = Role.Button) { defaultModel = mId }
+                            .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        Text(
+                            text = mId,
+                            fontSize = 12.sp,
+                            fontWeight = if (isDef) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isDef) c.accent else c.inkPrimary,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = "移除模型",
+                            tint = c.inkTertiary,
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clickable {
+                                    models = models.filterNot { it == mId }
+                                    if (defaultModel == mId) defaultModel = models.firstOrNull().orEmpty()
+                                },
+                        )
+                    }
+                }
+            }
+        } else {
+            Text("尚未添加模型，可点击右上角「获取模型列表」或「手动添加」。", fontSize = 12.sp, color = c.inkTertiary)
+            Spacer(Modifier.height(10.dp))
+        }
+
+        // 5. 默认模型
+        FieldLabel("默认模型")
+        InputBox(defaultModel, { defaultModel = it }, defaultModelPlaceholder, monospace = true)
+
+        inlineError?.let { err ->
+            Spacer(Modifier.height(8.dp))
+            Text(err, fontSize = 12.5.sp, color = c.danger)
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            if (profile.isConfigured || profile.baseUrl.isNotBlank()) {
+                KumepoButton(
+                    text = "清空",
+                    variant = ButtonVariant.Secondary,
+                    compact = true,
+                    modifier = Modifier.weight(0.65f),
+                    onClick = {
+                        name = ""; apiKeyInput = ""; baseUrl = ""; models = emptyList(); defaultModel = ""
+                        latencyText = null; inlineError = null
+                        onClear()
+                    },
+                )
+            }
+            KumepoButton(
+                text = "保存配置",
+                variant = ButtonVariant.Primary,
+                compact = true,
+                modifier = Modifier.weight(1.35f),
+                onClick = {
+                    val key = effectiveApiKey()
+                    if (baseUrl.isBlank()) {
+                        inlineError = "请填写 API 请求地址"
+                        return@KumepoButton
+                    }
+                    val validUrl = runCatching { DeviceAiClient.validateBaseUrl(baseUrl) }.getOrElse {
+                        inlineError = it.message
+                        return@KumepoButton
+                    }
+                    if (key.isBlank()) {
+                        inlineError = "请填写 API Key"
+                        return@KumepoButton
+                    }
+                    val chosenDefault = defaultModel.trim().ifBlank { models.firstOrNull().orEmpty() }
+                    if (chosenDefault.isBlank()) {
+                        inlineError = "请填写或选择一个默认模型"
+                        return@KumepoButton
+                    }
+                    val mergedModels = (models + chosenDefault).distinct()
+                    models = mergedModels
+                    defaultModel = chosenDefault
+                    inlineError = null
+                    onSave(
+                        name.trim().ifBlank { "自定义 API" },
+                        validUrl,
+                        apiKeyInput.trim().takeIf { it.isNotEmpty() },
+                        mergedModels,
+                        chosenDefault,
+                    )
+                    apiKeyInput = ""
+                },
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text(helperNotice, fontSize = 11.5.sp, lineHeight = 16.sp, color = c.inkTertiary)
+    }
+}
+
+@Composable
+private fun RequiredFieldLabel(text: String) {
+    val c = LocalKumepoColors.current
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c.inkSecondary)
+        Text(" *", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = c.danger)
     }
 }
 
