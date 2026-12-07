@@ -24,7 +24,7 @@
     "build:apps": "npm run build --workspace=@kumepo/web && npm run build --workspace=@kumepo/feedback",
     "build:runner": "npm run build --workspace=@kumepo/runner",
     "build:sdk": "npm run build --workspace=@kumepo/sdk && npm run build --workspace=@kumepo/mcp-server",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run build:packages && npm run build --workspace=@kumepo/sdk && npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:watch": "vitest",
     "dev:worker": "wrangler dev",
