@@ -23,8 +23,27 @@ android {
         buildConfigField("String", "KUMEPO_APP_NAME", "\"Kumepo\"")
     }
 
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("KUMEPO_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("KUMEPO_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KUMEPO_KEY_ALIAS")
+                keyPassword = System.getenv("KUMEPO_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            val hasCustomKeystore = !System.getenv("KUMEPO_KEYSTORE_PATH").isNullOrBlank() &&
+                file(System.getenv("KUMEPO_KEYSTORE_PATH")).exists()
+            signingConfig = if (hasCustomKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
